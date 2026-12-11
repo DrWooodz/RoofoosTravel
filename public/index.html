@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Roofoos Travel</title>
+<meta name="description" content="A shared road-trip companion: live position, stop suggestions, weather alerts ahead and pace planning.">
+<meta name="theme-color" content="#1b4f9c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Roofoos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div class="lock" id="lock" hidden>
+  <form class="lockbox" id="lockForm">
+    <h1>Roofoos Travel</h1>
+    <p class="mute">Enter the trip passphrase. It's saved on this device, so you only do this once.</p>
+    <input id="lockIn" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase" required>
+    <button type="submit">Open trip</button>
+    <p class="err" id="lockErr"></p>
+  </form>
+</div>
+
+<header><div class="wrap hd">
+  <div><h1 id="title">Roofoos Travel</h1><p id="tagline"></p></div>
+  <div class="seg" role="group" aria-label="Route" id="routeSeg"></div>
+</div></header>
+
+<div class="mapbox" id="box">
+  <svg id="map" role="img" aria-label="Route map with the van's position, trail and suggested stops"></svg>
+  <div class="where" id="where"></div>
+  <div class="zm"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole route" style="font-size:13px">All</button><button id="zvan" aria-label="Center on van" style="font-size:13px">Van</button></div>
+  <div class="legend"><span><i style="background:#1b4f9c"></i>Route</span><span><i style="background:#e0334c"></i>Steep / windy</span><span><i style="background:#b45309"></i>Alternate</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span><span><i class="dotl"></i>Trail</span></div>
+</div>
+
+<main class="wrap">
+<section class="ctl">
+  <div class="card ci">
+    <div class="cih"><h2>Check in</h2><div class="pseg" role="group" aria-label="Status"><button data-drv="1">Driving</button><button data-drv="0">Stopped</button></div></div>
+    <p class="mute moved" id="moved"></p>
+    <div class="gps">
+      <button class="primary" id="gpsNow">Update location</button>
+      <button class="tog" id="gpsLive" aria-pressed="false">Live GPS</button>
+    </div>
+    <p class="mute gpsMsg" id="gpsMsg"></p>
+    <div class="chips" id="chips" role="group" aria-label="I'm at"></div>
+    <details class="fine"><summary>Paste a location, pick any town or set an exact mile</summary>
+      <form id="geo" class="geo"><input id="geoIn" placeholder="Coordinates, map link or town" aria-label="Coordinates, map link or town" autocomplete="off"><button type="submit">Set</button></form>
+      <p class="mute" id="geoMsg" style="margin:6px 0 0;font-size:14px"></p>
+      <label style="margin-top:10px">Town<select id="town"></select></label>
+      <label style="margin-top:10px">Mile · <span id="mileLbl"></span><input type="range" id="mile" min="0" step="1"></label>
+    </details>
+  </div>
+  <div class="card">
+    <h2>Driving left today</h2>
+    <div class="hrs"><button id="hm" aria-label="Fewer hours">−</button><input id="hrs" type="number" min="0.5" max="16" step="0.5" aria-label="Hours of driving left today"><span class="mute">hours</span><button id="hp" aria-label="More hours">+</button></div>
+    <label class="spd">Average speed <input type="number" id="speed" min="40" max="80" step="1" aria-label="Average speed in mph"> <span class="mute">mph</span></label>
+    <p class="mute" id="reachTxt" style="margin:10px 0 0;font-size:14px"></p>
+  </div>
+</section>
+<div class="tg" id="tg"><span class="mute" style="font-size:14px">Show</span><button data-tg="reach">Reach rings</button><button data-tg="alts">Alternate routes</button><button data-tg="poi">Places to see</button><button data-tg="roads">All highways</button><button data-tg="trail">Trail</button></div>
+
+<section class="wx" id="wx"></section>
+
+<section>
+  <div class="recs" id="recs"></div>
+  <div class="hz" id="hz"></div>
+</section>
+
+<section class="trip">
+  <h2>Rest of the trip</h2>
+  <p class="big" id="left"></p>
+  <p class="mute" id="leftSub" style="margin:0;font-size:15px"></p>
+  <div class="pace" id="pace" role="group" aria-label="Driving hours per day"></div>
+  <div class="days" id="days"></div>
+</section>
+
+<section>
+  <div class="ex" id="near"></div>
+  <div class="ex" id="alts"></div>
+</section>
+
+<section class="foot">
+  <h2>Road conditions on this route</h2>
+  <div class="links" id="links"></div>
+  <h2 style="margin-top:22px" id="tipsH">Vehicle notes</h2>
+  <div class="tips" id="tips"></div>
+  <p class="mute" id="status" style="font-size:14px;margin-top:18px">Connecting…</p>
+  <div class="footbtns"><button id="copyLink">Copy sign-in link</button><button id="signOut">Sign out on this device</button></div>
+  <p class="mute" style="font-size:13px">Map, distances, town positions and grades are approximate. Hours are time behind the wheel; stops for food, fuel and rest are on top. Weather from the National Weather Service. Always follow posted closures and chain controls.</p>
+</section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+ "default": "sf-siouxfalls",
+ "trips": [
+  {
+   "id": "sf-siouxfalls",
+   "title": "SF → Sioux Falls"
+  }
+ ]
+}

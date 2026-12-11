@@ -38,12 +38,15 @@ function merge(base, patch) {
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 
 export async function onRequest({ request, env, params }) {
-  if (!env.DB) return json({ error: 'D1 binding "DB" is missing' }, 500);
-  if (!env.TRIP_KEY) return json({ error: 'TRIP_KEY is not set' }, 500);
+  if (!env.DB) return json({ error: 'the D1 database binding "DB" is missing' }, 500);
+  if (!env.TRIP_KEY) return json({ error: 'the TRIP_KEY secret is not set in Cloudflare' }, 500);
   const auth = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!sameKey(auth, env.TRIP_KEY)) return json({ error: 'wrong passphrase' }, 401);
 
-  if (!ready) { await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))); ready = true; }
+  if (!ready) {
+    try { await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))); ready = true; }
+    catch (e) { return json({ error: 'database setup failed: ' + (e && e.message || e) }, 500); }
+  }
 
   const url = new URL(request.url);
   const route = (params.route || []).join('/');

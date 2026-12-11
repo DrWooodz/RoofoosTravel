@@ -243,10 +243,10 @@ async function api(path,opt={}){
   const url=`api/${path}${path.includes('?')?'&':'?'}trip=${encodeURIComponent(TRIP_ID)}`;
   const r=await fetch(url,{...opt,headers:{authorization:'Bearer '+KEY,'content-type':'application/json'}});
   if(r.status===401){KEY='';LS.del('key');showLock('That passphrase didn\'t work.');throw new Error('auth')}
-  if(!r.ok&&r.status!==204)throw new Error('http '+r.status);
+  if(!r.ok&&r.status!==204){let m='';try{m=(await r.clone().json()).error||''}catch(e){}const er=new Error('http '+r.status);er.detail=m||`HTTP ${r.status}`;throw er}
   return r}
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();KEY=$('lockIn').value.trim();if(!KEY)return;$('lockErr').textContent='Checking…';
-  try{await api('ping');LS.set('key',KEY);$('lock').hidden=true;$('lockIn').value='';startSync()}catch(err){if(err.message!=='auth')$('lockErr').textContent='Can\'t reach the server. Check the connection and try again.'}});
+  try{await api('ping');LS.set('key',KEY);$('lock').hidden=true;$('lockIn').value='';startSync()}catch(err){if(err.message!=='auth')$('lockErr').textContent=err.detail?`Server problem: ${err.detail}.`:'Can\'t reach the server. Check the connection and try again.'}});
 $('signOut').addEventListener('click',()=>{KEY='';LS.del('key');stopGps();showLock()});
 $('copyLink').addEventListener('click',async()=>{const u=`${location.origin}${location.pathname}${location.search}#key=${encodeURIComponent(KEY)}`;try{await navigator.clipboard.writeText(u);stat('Sign-in link copied. Anyone with it can see the trip, so send it only to people on it.')}catch(e){stat(u)}});
 

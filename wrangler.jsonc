@@ -11,5 +11,6 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "roofoos", "database_id": "6f12d70b-ab73-4334-a2d4-ad6e253d435a" }
   ],
+  "keep_vars": true,
   "observability": { "enabled": true }
 }

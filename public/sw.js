@@ -1,6 +1,6 @@
 // Offline support: the app shell and map data come from cache when there's no signal,
 // and refresh in the background when there is. The API and weather are never cached here.
-const CACHE = 'roofoos-v2';
+const CACHE = 'roofoos-v3';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'trips/index.json', 'trips/sf-siouxfalls.json', 'data/states.json', 'data/roads.json'];
 

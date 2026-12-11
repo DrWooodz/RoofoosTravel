@@ -5,99 +5,86 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Roofoos Travel</title>
 <meta name="description" content="A shared road-trip companion: live position, stop suggestions, weather alerts ahead and pace planning.">
-<meta name="theme-color" content="#1b4f9c">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Roofoos">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
 <div class="lock" id="lock" hidden>
   <form class="lockbox" id="lockForm">
+    <img src="icons/icon.svg" alt="" width="64" height="64">
     <h1>Roofoos Travel</h1>
-    <p class="mute">Enter the trip passphrase. It's saved on this device, so you only do this once.</p>
+    <p>Enter the trip passphrase. This phone remembers it.</p>
     <input id="lockIn" type="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase" required>
-    <button type="submit">Open trip</button>
+    <button type="submit" class="btn fill">Open trip</button>
     <p class="err" id="lockErr"></p>
   </form>
 </div>
 
-<header><div class="wrap hd">
-  <div><h1 id="title">Roofoos Travel</h1><p id="tagline"></p></div>
-  <div class="seg" role="group" aria-label="Route" id="routeSeg"></div>
-</div></header>
-
-<div class="mapbox" id="box">
-  <svg id="map" role="img" aria-label="Route map with the van's position, trail and suggested stops"></svg>
-  <div class="where" id="where"></div>
-  <div class="zm"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole route" style="font-size:13px">All</button><button id="zvan" aria-label="Center on van" style="font-size:13px">Van</button></div>
-  <div class="legend"><span><i style="background:#1b4f9c"></i>Route</span><span><i style="background:#e0334c"></i>Steep / windy</span><span><i style="background:#b45309"></i>Alternate</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span><span><i class="dotl"></i>Trail</span></div>
+<div class="role" id="role" hidden>
+  <div class="lockbox">
+    <h1>Who's using this phone?</h1>
+    <p>You can change this later in Settings.</p>
+    <button class="choice" data-role="driver"><b>I'm driving</b><span>Big check-in buttons, tonight's stop and what's ahead.</span></button>
+    <button class="choice" data-role="copilot"><b>I'm the co-pilot</b><span>Where the van is, the plan, weather and routes.</span></button>
+  </div>
 </div>
 
-<main class="wrap">
-<section class="ctl">
-  <div class="card ci">
-    <div class="cih"><h2>Check in</h2><div class="pseg" role="group" aria-label="Status"><button data-drv="1">Driving</button><button data-drv="0">Stopped</button></div></div>
-    <p class="mute moved" id="moved"></p>
-    <div class="gps">
-      <button class="primary" id="gpsNow">Update location</button>
-      <button class="tog" id="gpsLive" aria-pressed="false">Live GPS</button>
+<main>
+  <section class="view" id="v-home" data-tab="home"></section>
+
+  <section class="view map" id="v-map" data-tab="map">
+    <div class="mapbox" id="box">
+      <svg id="map" role="img" aria-label="Route map with the van's position, trail and suggested stops"></svg>
     </div>
-    <p class="mute gpsMsg" id="gpsMsg"></p>
-    <div class="chips" id="chips" role="group" aria-label="I'm at"></div>
-    <details class="fine"><summary>Paste a location, pick any town or set an exact mile</summary>
-      <form id="geo" class="geo"><input id="geoIn" placeholder="Coordinates, map link or town" aria-label="Coordinates, map link or town" autocomplete="off"><button type="submit">Set</button></form>
-      <p class="mute" id="geoMsg" style="margin:6px 0 0;font-size:14px"></p>
-      <label style="margin-top:10px">Town<select id="town"></select></label>
-      <label style="margin-top:10px">Mile · <span id="mileLbl"></span><input type="range" id="mile" min="0" step="1"></label>
-    </details>
-  </div>
-  <div class="card">
-    <h2>Driving left today</h2>
-    <div class="hrs"><button id="hm" aria-label="Fewer hours">−</button><input id="hrs" type="number" min="0.5" max="16" step="0.5" aria-label="Hours of driving left today"><span class="mute">hours</span><button id="hp" aria-label="More hours">+</button></div>
-    <label class="spd">Average speed <input type="number" id="speed" min="40" max="80" step="1" aria-label="Average speed in mph"> <span class="mute">mph</span></label>
-    <p class="mute" id="reachTxt" style="margin:10px 0 0;font-size:14px"></p>
-  </div>
-</section>
-<div class="tg" id="tg"><span class="mute" style="font-size:14px">Show</span><button data-tg="reach">Reach rings</button><button data-tg="alts">Alternate routes</button><button data-tg="poi">Places to see</button><button data-tg="roads">All highways</button><button data-tg="trail">Trail</button></div>
+    <div class="mtop"><button class="pill where" id="where" data-act="setloc"></button></div>
+    <div class="mside">
+      <button class="fab" data-act="layers" aria-label="Map layers"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg></button>
+      <div class="fabgroup"><button class="fab" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="fab" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div>
+      <button class="fab" id="zvan" aria-label="Follow the van"><svg viewBox="0 0 24 24"><path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7L12 2Z"/></svg></button>
+      <button class="fab" id="zfit" aria-label="Show whole route"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="mbottom" id="mbottom"></div>
+  </section>
 
-<section class="wx" id="wx"></section>
+  <section class="view" id="v-plan" data-tab="plan"></section>
+  <section class="view" id="v-wx" data-tab="wx"></section>
 
-<section>
-  <div class="recs" id="recs"></div>
-  <div class="hz" id="hz"></div>
-</section>
-
-<section class="trip">
-  <h2>Rest of the trip</h2>
-  <p class="big" id="left"></p>
-  <p class="mute" id="leftSub" style="margin:0;font-size:15px"></p>
-  <div class="pace" id="pace" role="group" aria-label="Driving hours per day"></div>
-  <div class="days" id="days"></div>
-</section>
-
-<section>
-  <div class="ex" id="near"></div>
-  <div class="ex" id="alts"></div>
-</section>
-
-<section class="foot">
-  <h2>Road conditions on this route</h2>
-  <div class="links" id="links"></div>
-  <h2 style="margin-top:22px" id="tipsH">Vehicle notes</h2>
-  <div class="tips" id="tips"></div>
-  <p class="mute" id="status" style="font-size:14px;margin-top:18px">Connecting…</p>
-  <div class="footbtns"><button id="copyLink">Copy sign-in link</button><button id="signOut">Sign out on this device</button></div>
-  <p class="mute" style="font-size:13px">Map, distances, town positions and grades are approximate. Hours are time behind the wheel; stops for food, fuel and rest are on top. Weather from the National Weather Service. Always follow posted closures and chain controls.</p>
-</section>
+  <section class="view" id="v-more" data-tab="more">
+    <header class="lt"><h1>Settings</h1></header>
+    <div id="moreBody"></div>
+    <div class="group"><button class="row" id="copyLink"><span class="rt blue">Copy sign-in link</span></button><button class="row" id="signOut"><span class="rt red">Sign out on this phone</span></button></div>
+    <p class="foot" id="status">Connecting…</p>
+    <p class="foot">Distances, town positions and grades are approximate. Hours are time behind the wheel; stops for food, fuel and rest are extra. Weather from the National Weather Service. Always follow posted closures and chain controls.</p>
+  </section>
 </main>
+
+<nav class="tabbar" id="tabbar" aria-label="Sections">
+  <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg><span id="homeLbl">Home</span></button>
+  <button data-go="map"><svg viewBox="0 0 24 24"><path d="m9 4-6 2.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Z"/><path d="M9 4v13.5M15 6.5V20"/></svg><span>Map</span></button>
+  <button data-go="plan"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Plan</span></button>
+  <button data-go="wx"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18H7Z"/></svg><span>Weather</span><i class="badge" id="wxBadge" hidden></i></button>
+  <button data-go="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
+</nav>
+
+<div class="sheetwrap" id="sheet" hidden>
+  <div class="scrim" data-act="close"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">
+    <div class="grab" id="grab"></div>
+    <div class="shead"><h2 id="shT"></h2><button class="done" data-act="close">Done</button></div>
+    <div class="sbody" id="shB"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="app.js"></script>
 </body>

@@ -17,6 +17,17 @@ see the same live trip.
 Plain HTML, CSS and JavaScript with no build step, hosted on Cloudflare Workers with static assets. A small
 API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's free plan.
 
+## Screens
+
+- **Home**: on the driver's phone, big *Update location* and *Live GPS* controls, town check-ins and what's
+  ahead. On the co-pilot's phone, where the van is, how fresh that is, trip progress, tonight's stop, alerts,
+  the next hazard and arrival. Each phone picks its role once (changeable in Settings).
+- **Map**: full-screen route map with the van, trail, alternates, reach rings and places; layers in a sheet.
+- **Plan**: *Today* (hours left, where to stop, what's on the way) and *Whole trip* (hours a day → days and
+  arrival, day by day with forecasts, alternate routes).
+- **Weather**: NWS alerts on the next 600 miles, forecasts where she'll stop, state road-condition links.
+- **Settings**: role, Live GPS, route, speed, map layers, vehicle notes, sharing.
+
 ## Setup on Cloudflare (one time)
 
 This repo deploys as a **Cloudflare Worker** with static assets (`wrangler.jsonc`), so pushes to `main` redeploy

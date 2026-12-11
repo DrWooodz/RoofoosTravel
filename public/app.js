@@ -18,10 +18,11 @@ const fD=(t,tz)=>{const d=L(t,tz);return `${WD[d.getUTCDay()]} ${MO[d.getUTCMont
 const fDur=m=>{m=Math.max(0,Math.round(m));return m<60?`${m} min`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
 const num=n=>Math.round(n).toLocaleString('en-US');
 const zeroMiles=()=>Object.fromEntries(Object.keys(DATA).map(k=>[k,0]));
-function fresh(){return{v:4,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrs:8,speed:65,dayH:8,show:{reach:true,alts:true,poi:true,roads:false,trail:true},alt:-1}}
+function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrs:8,speed:65,dayH:8,show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1}}
 function fix(o){o=o||{};const v=o.v||0;o=Object.assign(fresh(),o);o.show=Object.assign(fresh().show,o.show||{});o.mile=Object.assign(zeroMiles(),o.mile||{});
   if(v<3){for(const k in SC)o.mile[k]=(o.mile[k]||0)*SC[k];if(o.speed==60)o.speed=65}
   if(v<4){if(o.plan==='nonstop')o.dayH=0;for(const k of['plan','when','dep','startH','endH','brkEvery','brkMin'])delete o[k];o.v=4}
+  if(v<5){o.show.reach=false;o.show.roads=false;o.v=5}
   if(!DATA[o.route])o.route=TRIP.default;return o}
 let S;try{S=fix(JSON.parse(localStorage.getItem(K)))}catch(e){S=fresh()}
 const R=()=>DATA[S.route],total=()=>{const c=R().cum;return c[c.length-1]};
@@ -103,18 +104,6 @@ function drawAlts(){const g=G.alt;if(!g)return;g.innerHTML='';if(!S.show.alts)re
   if(on)el('path',{d:pathOf(a.line),fill:'none',stroke:'#fff','stroke-width':8,'stroke-opacity':.8,'vector-effect':'non-scaling-stroke'},g);
   el('path',{d:pathOf(a.line),fill:'none',stroke:'#b45309','stroke-width':on?5:3.2,'stroke-dasharray':on?'':'7 5','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},g)}}
 const hwyLbl=r=>r[1]==='I'?'I‑'+r[0]:'US '+r[0];
-function renderExtra(){const m=S.mile[S.route];
-  // places within reach
-  const nr=$('near');if(!S.show.poi||!REACH||!GN){nr.innerHTML='';}else{const B=REACH.B,N=B.length,lim=B[N-1];
-    const list=POI.map((q,i)=>({q,dm:REACH.dist[GN.poi[i]]})).filter(x=>x.dm<=lim*1.25&&isFinite(x.dm)).sort((a,b)=>a.dm-b.dm);
-    nr.innerHTML=`<h2>Places within reach</h2>${list.length?`<ul>${list.map(x=>{const t=withBreaks(x.dm),k=B.findIndex(b=>b>=x.dm),col=k<0?'var(--mute)':bc(k,N);return`<li><span><span class="hr" style="background:${col}">${k<0?'>'+N:(k+1)}h</span><b>${esc(x.q[0])}</b></span><span class="mute" style="font-size:14px">${esc(x.q[3])}</span><span style="font-size:14px">${fDur(t)} away · round trip ~${fDur(2*t)}</span><a style="font-size:14px" href="https://www.google.com/maps/dir/?api=1&destination=${x.q[1]},${x.q[2]}" target="_blank" rel="noopener">Directions</a></li>`}).join('')}</ul>`:`<p class="mute">Nothing on the list within ${N} hour${N>1?'s':''} of the van. Try more hours or move the pin.</p>`}`}
-  // alternates ahead
-  const al=$('alts');if(!S.show.alts){al.innerHTML='';return}const as=altsHere().filter(a=>a.m1>m+2).sort((a,b)=>Math.abs(a.m0-m)-Math.abs(b.m0-m));
-  al.innerHTML=`<h2>Alternate routes ahead</h2>${as.length?`<ul>${as.map(a=>{const f=townNear(a.m0),t=townNear(a.m1),dmi=a.mi-a.main,dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60,ahead=a.m0-m;
-    const lv=(x,l)=>a.risk[x]?`<span class="b ${a.risk[x]==2?'h':'m'}">${a.risk[x]==2?'High':'Mod.'} ${l}</span>`:'';
-    return`<li class="alt ${a.i===S.alt?'on':''}"><b>${esc(a.n)}</b><span style="font-size:14px">${esc(f[0])} → ${esc(t[0])} · ${ahead>0?`branches off in ${num(ahead)} mi`:'you are past the turn-off'}</span>
-    <span style="font-size:14px">${num(a.mi)} mi vs ${num(a.main)} on the main route · <span class="dl ${dt<0?'g':'r'}">${Math.abs(dmi)<15&&Math.abs(dt)<20?'about the same':`${dmi<0?'':'+'}${num(dmi)} mi, ${dt<0?'saves':'adds'} ~${fDur(Math.abs(dt))}`}</span></span>
-    <div class="bd">${lv(0,'grade')}${lv(1,'wind')}${lv(2,'snow')}</div><span class="mute" style="font-size:14px">${esc(a.note)}</span><button data-alt="${a.i}">${a.i===S.alt?'Hide highlight':'Show on map'}</button></li>`}).join('')}</ul>`:'<p class="mute">No alternates left ahead on this route.</p>'}`}
 let REC=null;
 function drawOverlay(){if(!G.ov||!vb)return;const W=svg.clientWidth||600,u=vb.w/W,o=G.ov;o.innerHTML='';const r=R(),m=S.mile[S.route];
   const recT=new Set((REC?REC.out:[]).map(x=>x.t[0]));const best=REC&&REC.out[0]?REC.out[0].t[0]:null;
@@ -164,77 +153,194 @@ document.getElementById('zin').onclick=()=>zoomTo({...vb},.6,ctr());document.get
 document.getElementById('zfit').onclick=()=>{FOLLOW=false;fit(0,total())};
 document.getElementById('zvan').onclick=()=>{FOLLOW=true;focusVan()};
 new ResizeObserver(()=>{if(vb){const W=svg.clientWidth,Hh=svg.clientHeight;if(W&&Hh){const c=ctr();vb.h=vb.w*Hh/W;vb.x=c[0]-vb.w/2;vb.y=c[1]-vb.h/2;apply()}}}).observe(svg);
-// ---------- panels ----------
+// ---------- UI: tabs, screens, sheets ----------
 const $=id=>document.getElementById(id);
-const PACES=[4,5,6,7,8,9,10,12,0];
-const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'just now':m<60?`${m} min ago`:m<1440?`${Math.floor(m/60)}h ${m%60}m ago`:`${Math.floor(m/1440)} days ago`};
+const LS={get:(k,d)=>{try{const v=localStorage.getItem('roofoos:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem('roofoos:'+k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem('roofoos:'+k)}catch(e){}}};
+const PACES=[5,6,7,8,9,10,12,0];
+const ago=t=>{const m=Math.round((Date.now()-t)/60e3);return m<1?'just now':m<60?`${m} min ago`:m<1440?`${Math.floor(m/60)} h ${m%60} min ago`:`${Math.floor(m/1440)} days ago`};
 const dayDate=i=>{const tz=townBefore(S.mile[S.route])[6];return fD(Date.now()+i*D,tz)};
-function update(full){const r=R(),m=S.mile[S.route],end=total();REC=recs();
-  const nt=townNear(m),tb=townBefore(m);
-  $('where').innerHTML=`<b>${Math.abs(nt[2]-m)<4?'At '+esc(nt[0]):(m-tb[2]<1?esc(tb[0]):`${num(m-tb[2])} mi past ${esc(tb[0])}`)}</b><br><span class="mute">${num(m)} of ${num(end)} mi · ${num(end-m)} to go</span>${S.gps&&Date.now()-S.gps.t<6*H?`<br><span class="mute">GPS ${ago(S.gps.t)}${S.gps.spd!=null&&Date.now()-S.gps.t<15*60e3?` · ${num(S.gps.spd)} mph`:''}</span>`:''}`;
-  $('mile').max=Math.round(end);if(document.activeElement!==$('mile'))$('mile').value=Math.round(m);$('mileLbl').textContent=`mile ${num(m)}`;
-  const tsel=$('town');if(full||tsel.options.length!==r.towns.length)tsel.innerHTML=r.towns.map((t,i)=>`<option value="${i}">${esc(t[0])}, ${t[1]}</option>`).join('');
-  tsel.value=String(r.towns.indexOf(townNear(m)));
-  const em=estMile();
-  $('moved').innerHTML=S.posAt?`${S.gps&&S.gps.live&&Date.now()-S.gps.t<10*60e3?'<b>Live GPS on</b> · ':''}Checked in <b>${ago(S.posAt)}</b> · ${fT(S.posAt,tb[6])}${S.drv&&em-m>8?` · <b>est. now near ${esc(townNear(em)[0])}</b>`:S.drv?'':' · stopped'}`:'Tap the town she\'s at, paste a location, or drag the van on the map.';
-  for(const b of document.querySelectorAll('[data-drv]'))b.setAttribute('aria-pressed',(b.dataset.drv==='1')===!!S.drv);
-  {const ts=r.towns,ix=ts.indexOf(townNear(m)),lo=Math.max(0,ix-1),list=ts.slice(lo,lo+7);$('chips').innerHTML=list.map(t=>`<button data-ci="${ts.indexOf(t)}" class="${t===townNear(m)&&Math.abs(t[2]-m)<4?'cur':''}">${esc(t[0])}${t[2]>m+3?`<small>+${num(t[2]-m)}</small>`:''}</button>`).join('')}
-  if(document.activeElement!==$('hrs'))$('hrs').value=S.hrs;if(document.activeElement!==$('speed'))$('speed').value=S.speed;
-  $('reachTxt').textContent=`About ${num(REC.reach)} mi of road from here.`;
-  for(const b of document.querySelectorAll('[data-route]'))b.setAttribute('aria-pressed',b.dataset.route===S.route);
-  $('links').innerHTML=[...new Set(r.towns.map(t=>t[1]))].filter(x=>S511[x]).map(x=>`<a href="${S511[x][1]}" target="_blank" rel="noopener">${x}: ${S511[x][0]}</a>`).join('');
-  for(const b of document.querySelectorAll('[data-tg]'))b.setAttribute('aria-pressed',!!S.show[b.dataset.tg]);
-  if(end-m<3){$('recs').innerHTML=`<div class="empty"><b>Made it to ${esc(r.towns[r.towns.length-1][0])}.</b></div>`;for(const id of['hz','pace','days'])$(id).innerHTML='';$('left').textContent='Arrived';$('leftSub').textContent='';scheduleReach();renderExtra();drawOverlay();return}
-  // today
-  $('recs').innerHTML=REC.out.map((o,i)=>{const t=o.t,q=encodeURIComponent(`${t[0]}, ${t[1]}`);return `<div class="rec ${i?'oth':'best'}"><div class="k">${esc(o.k)}</div><h3>${esc(t[0])}, ${t[1]}</h3>
-    <div class="t"><b>${num(o.mi)} mi · ${fDur(o.tot)}</b> · ~${fT(o.arr,t[6])} if leaving now</div><div class="why">${esc(SZ[t[5]])}. ${esc(o.why)}</div><div class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)||'Forecast at arrival…'}</div>
-    <div class="lk"><a href="https://www.google.com/maps/search/hotels+near+${q}" target="_blank" rel="noopener">Hotels</a><a href="https://www.google.com/maps/search/rv+parks+near+${q}" target="_blank" rel="noopener">RV parks</a><a href="https://forecast.weather.gov/MapClick.php?lat=${t[3]}&lon=${t[4]}" target="_blank" rel="noopener">Forecast</a></div>
-    ${i?`<button data-pick="${esc(t[0])}">Make this today's stop</button>`:''}</div>`}).join('');
-  const best=REC.out[0];const hzs=r.hz.filter(h=>h[0]<best.t[2]&&h[1]>m),sp=spotsIn(m,best.t[2]);
-  const sts=[...new Set(r.towns.filter(t=>t[2]>=tb[2]&&t[2]<=best.t[2]).map(t=>t[1]))].filter(x=>S511[x]);
-  $('hz').innerHTML=`<h2 style="margin-top:6px">On the way to ${esc(best.t[0])}</h2>${sp.length?`<p style="margin:0 0 8px">Crosses: <b>${sp.map(s=>esc(s[0])+(s[4]?` (${num(s[4])} ft)`:'')).join(', ')}</b></p>`:''}<ul>${hzs.filter(h=>h[2]==2||h[3]==2||h[4]==2).map(h=>`<li class="${h[2]==2||h[3]==2?'h':''}"><b>${['','Moderate grade · ','Steep grade · '][h[2]]}${['Low wind','Some wind','High wind'][h[3]]} · ${['low','some','high'][h[4]]} snow risk</b>${esc(h[5])}</li>`).join('')}</ul>${(()=>{const lo=hzs.filter(h=>!(h[2]==2||h[3]==2||h[4]==2));return lo.length?`<details style="margin-top:8px;font-size:15px"><summary>${lo.length} easier stretch${lo.length>1?'es':''}</summary><ul style="margin-top:8px">${lo.map(h=>`<li>${esc(h[5])}</li>`).join('')}</ul></details>`:''})()}
-    <p style="margin:10px 0 0;font-size:15px">Check before going: ${sts.map(x=>`<a href="${S511[x][1]}" target="_blank" rel="noopener">${S511[x][0]}</a>`).join(' · ')}</p>`;
-  wxCards();wxAlerts();
-  // rest of trip: pace comparison
-  const left=end-m;$('left').textContent=`${num(left)} mi · ${fDur(miToMin(left))} of driving`;
-  $('leftSub').textContent=`From the van at ${S.speed} mph. Each pace stops at the town with lodging nearest that many hours of driving. Tap a pace to see its days.`;
-  $('pace').innerHTML=PACES.map(h=>{const p=plan(h),n=p.days.length,last=p.days[n-1];const arr=h?`Arrive ${dayDate(n-1)}`:`~${fT(Date.now()+miToMin(left)*60e3,last.to[6])} ${fD(Date.now()+miToMin(left)*60e3,last.to[6]).slice(0,3)}`;
-    return`<button class="pr" data-pace="${h}" aria-pressed="${S.dayH===h}"><span class="h">${h?h+' h/day':'Non-stop'}</span><span class="n">${h?n+' day'+(n>1?'s':''):fDur(miToMin(left))}</span><span class="bar">${p.days.map(d=>`<i style="flex:${d.mi}"></i>`).join('')}</span><span class="a">${arr}</span></button>`}).join('');
-  const P0=plan(S.dayH);
-  $('days').innerHTML=P0.ns?(()=>{const big=r.towns.filter(t=>t[2]>m+20&&t[5]==3);return big.map(t=>`<div class="dy"><span class="d">+${fDur(miToMin(t[2]-m))}</span><span><b>${esc(t[0])}, ${t[1]}</b><br><span class="mute" style="font-size:14px">${num(t[2]-m)} mi from the van</span></span><span class="r">~${fT(Date.now()+miToMin(t[2]-m)*60e3,t[6])}</span></div>`).join('')})():
-    P0.days.map((d,i)=>`<div class="dy"><span class="d">Day ${i+1}<br><span class="mute" style="font-weight:400;font-size:14px">${dayDate(i)}</span></span><span><b>${esc(d.to[0])}, ${d.to[1]}</b><br><span class="mute" style="font-size:14px">${num(d.mi)} mi${d.hz.length?' · '+d.hz.map(x=>esc(x[0])).join(', '):''}</span><span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)}</span></span><span class="r"><b>${fDur(d.tot)}</b></span></div>`).join('');
-  wxDays();
-  scheduleReach();renderExtra();keepVan();drawOverlay();
-}
-function header(){$('title').textContent=TRIP.title;document.title=`${TRIP.title} · Roofoos Travel`;$('tagline').textContent=`${TRIP.vehicle} · ${TRIP.tagline}`;$('routeSeg').innerHTML=Object.entries(DATA).map(([k,r])=>`<button data-route="${k}">${esc(r.short)}</button>`).join('');$('tipsH').textContent=`${TRIP.vehicle.replace(/^\d{4}\s+/,'')} notes`;$('tips').innerHTML=(TRIP.tips||[]).map(t=>`<p><b>${esc(t[0])}</b> ${esc(t[1])}</p>`).join('')}
-function setRoute(k){const old=S.route;if(k===old)return;const t=townNear(S.mile[old]);S.route=k;S.alt=-1;const same=DATA[k].towns.find(x=>x[0]===t[0]);if(same&&!S.mile[k])S.mile[k]=same[2];rkey='';base();fit(0,total());update(true);save()}
+let ROLE=LS.get('role',null),TAB=LS.get('tab','home'),PLANSEG='today',SH=null,mapShown=false;
+const IC={
+  bed:'<svg viewBox="0 0 24 24"><path d="M3 18v-8M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="2"/></svg>',
+  warn:'<svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  mtn:'<svg viewBox="0 0 24 24"><path d="m3 19 6-10 4 6 2-3 6 7H3Z"/></svg>',
+  flag:'<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  route:'<svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></svg>',
+  star:'<svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"/></svg>',
+  cloud:'<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18H7Z"/></svg>',
+  road:'<svg viewBox="0 0 24 24"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v2"/></svg>',
+  pin:'<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  day:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>'};
+const icn=(k,c)=>`<span class="icn" style="background:${c}">${IC[k]}</span>`;
+const row=o=>`<${o.href?`a href="${o.href}" target="_blank" rel="noopener"`:'button'} class="row${o.icon?' ic':''}${o.chev===false?'':' chev'}"${o.act?` data-act="${o.act}"`:''}${o.arg!=null?` data-arg="${esc(o.arg)}"`:''}${o.go?` data-go="${o.go}"`:''}>${o.icon||''}<span class="rt"><b>${o.title}</b>${o.sub?`<small>${o.sub}</small>`:''}${o.extra||''}</span>${o.val!=null?`<span class="rv">${o.val}</span>`:''}</${o.href?'a':'button'}>`;
+const sw=(act,on,arg)=>`<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}"${arg?` data-arg="${arg}"`:''}></button>`;
+const segc=(act,opts,cur)=>`<div class="seg">${opts.map(([v,l])=>`<button data-act="${act}" data-arg="${v}" aria-pressed="${String(v)===String(cur)}">${l}</button>`).join('')}</div>`;
+let toastT=null;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)}
+
+// --- shared bits
+function posInfo(){const m=S.mile[S.route],nt=townNear(m),tb=townBefore(m),end=total();
+  const place=Math.abs(nt[2]-m)<4?`${nt[0]}, ${nt[1]}`:`${num(m-tb[2])} mi past ${tb[0]}`;
+  const g=S.gps&&Date.now()-S.gps.t<6*H?S.gps:null,live=!!(g&&g.live&&Date.now()-g.t<10*60e3),age=S.posAt?Date.now()-S.posAt:Infinity;
+  const cls=live||age<20*60e3?'on':age<3*H?'':'old';
+  const sub=!S.posAt?'No check-in yet':live?`Live GPS · ${ago(g.t)}${g.spd!=null?` · ${num(g.spd)} mph`:''}`:`Checked in ${ago(S.posAt)}${S.drv?'':' · stopped'}`;
+  const em=estMile(),est=S.drv&&!live&&em-m>8?`est. now near ${townNear(em)[0]}`:'';
+  return{m,end,left:end-m,place,sub,est,cls,tz:tb[6]}}
+function nextHazard(m){const r=R();const s=r.spots.find(s=>s[1]>m+1&&isHigh(s[1]-1,s[1]+1).length);if(s){const h=isHigh(s[1]-1,s[1]+1)[0];return{name:s[0],mi:s[1]-m,ft:s[4],kind:h[2]==2&&h[3]==2?'Steep & windy':h[2]==2?'Steep grade':'High wind'}}
+  const h=r.hz.find(h=>h[1]>m&&(h[2]==2||h[3]==2));return h?{name:`${townNear(h[0])[0]} → ${townNear(h[1])[0]}`,mi:Math.max(0,h[0]-m),kind:h[2]==2?'Steep grade':'High wind'}:null}
+const alertsAhead=()=>ALERTS&&ALERTS.ok?ALERTS:[];
+const sevA=a=>a.sev==='Extreme'||a.sev==='Severe'||/blizzard|winter storm warning|high wind warning|ice storm/i.test(a.ev);
+function rowTonight(best,driver){if(!best)return'';const t=best.t;return row({icon:icn('bed','var(--green)'),title:driver?'Tonight':'Tonight\'s stop',sub:`${esc(t[0])}, ${t[1]} · ${num(best.mi)} mi`,val:fDur(best.tot),act:'stop',arg:0})}
+function rowAlerts(){const A=alertsAhead(),n=A.length,s=A.filter(sevA).length;
+  return row({icon:icn('warn',n?(s?'var(--red)':'var(--orange)'):'var(--green)'),title:'Weather alerts',sub:ALERTS.ok===undefined?'Checking the next 600 miles…':ALERTS.ok?(n?esc(A[0].ev)+(n>1?` and ${n-1} more`:''):'None on the next 600 miles'):'Couldn\'t check right now',val:n?String(n):'',go:'wx'})}
+function rowHazard(m){const h=nextHazard(m);return h?row({icon:icn('mtn','var(--orange)'),title:'Next hazard',sub:`${esc(h.name)}${h.ft?` · ${num(h.ft)} ft`:''} · ${h.kind}`,val:h.mi<3?'Now':`${num(h.mi)} mi`,act:'haz'}):''}
+function rowArrive(){const p=plan(S.dayH),n=p.days.length,last=p.days[n-1];if(!last)return'';const lbl=S.dayH?`${dayDate(n-1)}`:`~${fT(Date.now()+miToMin(total()-S.mile[S.route])*60e3,last.to[6])}`;
+  return row({icon:icn('flag','var(--blue)'),title:`Arrive ${esc(last.to[0])}`,sub:S.dayH?`${n} day${n>1?'s':''} at ${S.dayH} hours a day`:'Driving straight through',val:lbl,act:'plantrip'})}
+
+// --- screens
+function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',pct=Math.min(100,I.m/I.end*100);
+  if(I.left<3){$('v-home').innerHTML=`<header class="lt"><h1>${driver?'Drive':'Overview'}</h1></header><div class="card hero"><h2>Made it to ${esc(R().towns[R().towns.length-1][0])}</h2><p>${num(I.end)} miles. Nice driving.</p></div>`;return}
+  const ts=R().towns,ix=ts.indexOf(townNear(I.m)),chips=ts.slice(Math.max(0,ix-1),Math.max(0,ix-1)+8).map(t=>`<button class="chip${t===townNear(I.m)&&Math.abs(t[2]-I.m)<4?' cur':''}" data-act="ci" data-arg="${ts.indexOf(t)}">${esc(t[0])}${t[2]>I.m+3?`<small>+${num(t[2]-I.m)}</small>`:''}</button>`).join('');
+  if(driver){$('v-home').innerHTML=`<header class="lt"><p>${esc(TRIP.title)}</p><h1>Drive</h1></header>
+    <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>You're near</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}</p>
+      <button class="btn fill big" data-act="gpsNow" style="width:100%;margin-top:16px">Update location</button>
+      <div class="row" style="padding:14px 0 4px"><span class="rt"><b>Live GPS</b><small>Updates every few minutes and keeps the screen on</small></span>${sw('gpsLive',LIVE)}</div>
+      <div style="margin-top:10px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div></div>
+    <div class="sec">Or tap where you are</div><div class="chips">${chips}</div>
+    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}</div>`;return}
+  $('v-home').innerHTML=`<header class="lt"><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></header>
+    <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>
+      <div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div><div class="progl"><span>${num(I.m)} mi driven</span><span>${num(I.left)} mi · ${fDur(miToMin(I.left))} to go</span></div>
+      <div class="btns"><button class="btn" data-go="map">Map</button><button class="btn" data-act="setloc">Set location</button></div></div>
+    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}</div>`}
+function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
+  const n=placesList().length;$('mbottom').innerHTML=`${ROLE==='driver'?'<button class="pill fill" data-act="gpsNow">Update location</button>':'<button class="pill" data-act="setloc">Set location</button>'}${S.show.poi&&n?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
+  $('zvan').classList.toggle('on',FOLLOW)}
+function stopRows(){return REC.out.map((o,i)=>{const t=o.t;return row({title:`${esc(t[0])}, ${t[1]} <span class="tag ${i?'':'green'}">${esc(o.k)}</span>`,sub:`${num(o.mi)} mi · ${fDur(o.tot)} · ~${fT(o.arr,t[6])} if leaving now`,extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)}</span>`,act:'stop',arg:i})}).join('')}
+function hazRows(m,toMi){const hzs=R().hz.filter(h=>h[0]<toMi&&h[1]>m),hi=hzs.filter(h=>h[2]==2||h[3]==2||h[4]==2),lo=hzs.length-hi.length;
+  return hi.map(h=>row({icon:`<span class="dot" style="background:var(${h[2]==2||h[3]==2?'--red':'--orange'});margin:0 10px"></span>`,title:[h[2]==2?'Steep grade':h[2]?'Moderate grade':'',h[3]==2?'high wind':h[3]?'some wind':'',h[4]==2?'snow risk':''].filter(Boolean).join(' · ').replace(/^./,c=>c.toUpperCase()),sub:esc(h[5].length>110?h[5].slice(0,107)+'…':h[5]),act:'haz'})).join('')+(lo?row({title:`${lo} easier stretch${lo>1?'es':''}`,act:'haz'}):'')}
+function renderPlan(){const m=S.mile[S.route],best=REC.out[0],end=total();let body='';
+  if(end-m<3){$('v-plan').innerHTML='<header class="lt"><h1>Plan</h1></header><p class="foot">Trip complete.</p>';return}
+  if(PLANSEG==='today'){body=`<div class="group">
+      <div class="row"><span class="rt"><b>Driving left today</b><small>About ${num(REC.reach)} mi</small></span><span class="rv">${S.hrs} h</span><span class="step"><button data-act="hrs" data-arg="-0.5" aria-label="Less">−</button><button data-act="hrs" data-arg="0.5" aria-label="More">+</button></span></div>
+      <div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
+    <div class="sec">Where to stop</div><div class="group">${stopRows()}</div>
+    ${best?`<div class="sec">On the way to ${esc(best.t[0])}</div><div class="group">${hazRows(m,best.t[2])||row({title:'Nothing notable',chev:false})}</div>`:''}`}
+  else{const P0=plan(S.dayH),left=end-m;
+    body=`<div class="card"><div class="hero"><h2>${num(left)} mi to go</h2><p>${fDur(miToMin(left))} of driving at ${S.speed} mph</p></div></div>
+    <div class="sec">Hours of driving per day</div><div class="group">${PACES.map(h=>{const p=plan(h),n=p.days.length,last=p.days[n-1];const when=h?`${n} day${n>1?'s':''} · arrive ${dayDate(n-1)}`:`about ${fDur(miToMin(left))} · arrive ~${fT(Date.now()+miToMin(left)*60e3,last.to[6])}`;
+      return`<button class="row" data-act="pace" data-arg="${h}"><span class="rt"><b>${h?h+' hours a day':'Non-stop'}</b><small>${when}</small></span>${S.dayH===h?'<span class="check"></span>':''}</button>`}).join('')}</div>
+    ${S.dayH?`<div class="sec">Day by day at ${S.dayH} hours</div><div class="group">${P0.days.map((d,i)=>row({icon:icn('day','var(--blue)'),title:`Day ${i+1} · ${dayDate(i)}`,sub:`${esc(d.to[0])}, ${d.to[1]} · ${num(d.mi)} mi · ${fDur(d.tot)}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)}</span>`,act:'day',arg:i})).join('')}</div>`:''}
+    ${altRows()}`}
+  $('v-plan').innerHTML=`<header class="lt"><h1>Plan</h1></header><div style="margin:6px 0 4px">${segc('planseg',[['today','Today'],['trip','Whole trip']],PLANSEG)}</div>${body}`}
+function altRows(){const m=S.mile[S.route],as=altsHere().filter(a=>a.m1>m+2).sort((a,b)=>a.m0-b.m0);if(!as.length)return'';
+  return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;return row({icon:icn('route','#b45309'),title:esc(a.n),sub:`${a.m0>m?`Turn-off in ${num(a.m0-m)} mi`:'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
+function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhead(),best=REC.out[0],P0=plan(S.dayH||8);
+  const al=ALERTS.ok===undefined?row({title:'Checking…',chev:false}):!ALERTS.ok?row({title:'Couldn\'t reach the National Weather Service',sub:navigator.onLine?'Will retry automatically.':'No connection right now.',chev:false}):A.length?A.map(a=>{const f=townNear(a.m0),t=townNear(a.m1);return row({icon:`<span class="dot" style="background:var(${sevA(a)?'--red':'--orange'});margin:0 10px"></span>`,title:esc(a.ev),sub:`${f===t?`Near ${esc(f[0])}`:`${esc(f[0])} → ${esc(t[0])}`} · ${a.m0-m<5?'here now':`in ${num(a.m0-m)} mi`}${a.ends?` · until ${fD(Date.parse(a.ends),tz).slice(0,3)} ${fT(Date.parse(a.ends),tz)}`:''}`,act:'alert',arg:a.id})}).join(''):row({icon:icn('cloud','var(--green)'),title:'No active alerts',sub:`Along the route to ${esc(townNear(Math.min(total(),m+AHEAD))[0])}`,chev:false});
+  const sts=[...new Set(R().towns.filter(t=>t[2]>=m-5).map(t=>t[1]))].filter(x=>S511[x]);
+  $('v-wx').innerHTML=`<header class="lt"><h1>Weather</h1><p>National Weather Service${alAt?` · checked ${fT(alAt,tz)}`:''}</p></header>
+    <div class="sec">Alerts on the next ${num(Math.min(AHEAD,total()-m))} miles</div><div class="group">${al}</div>
+    ${best?`<div class="sec">${ROLE==='driver'?'Where you\'ll stop':'Where she\'ll stop'}</div><div class="group">${row({icon:icn('bed','var(--green)'),title:`Tonight · ${esc(best.t[0])}`,sub:`Arriving ~${fT(best.arr,best.t[6])}`,extra:`<span class="fc" data-fc="${best.t[3]},${best.t[4]},${best.arr}">${fcText(best.t[3],best.t[4],best.arr)}</span>`,act:'stop',arg:0})}${P0.days.slice(1,6).map((d,j)=>{const i=j+1;return row({icon:icn('day','var(--blue)'),title:`${dayDate(i)} · ${esc(d.to[0])}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)||'Forecast…'}</span>`,act:'day',arg:i})}).join('')}</div><p class="foot">Later nights follow the ${S.dayH||8}-hours-a-day plan.</p>`:''}
+    <div class="sec">Road conditions ahead</div><div class="group">${sts.map(x=>row({icon:icn('road','#636366'),title:`${x} · ${S511[x][0]}`,href:S511[x][1]})).join('')}</div>`;
+  const b=$('wxBadge'),n=A.filter(sevA).length||A.length;b.hidden=!n;b.textContent=n}
+function renderMore(){$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
+    <div class="row"><span class="rt"><b>Used by</b></span><div style="width:190px">${segc('role',[['driver','Driver'],['copilot','Co-pilot']],ROLE)}</div></div>
+    <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div></div>
+  <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r])=>`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`).join('')}</div>
+  <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
+  <div class="sec">Map</div><div class="group">${layerRows()}</div>
+  <div class="sec">${esc(TRIP.vehicle.replace(/^\d{4}\s+/,''))} notes</div><div class="group">${(TRIP.tips||[]).map(t=>row({title:esc(t[0]),sub:esc(t[1]),chev:false})).join('')}</div>
+  <div class="sec">Sharing</div>`}
+const LAYERS=[['trail','Trail','Where the van has been'],['reach','Reach rings','How far each hour of driving gets you'],['alts','Alternate routes','Other highways that rejoin the route'],['poi','Places to see','Detours worth a stop'],['roads','All highways','Every US and interstate highway']];
+const layerRows=()=>LAYERS.map(([k,t,s])=>`<div class="row"><span class="rt"><b>${t}</b><small>${s}</small></span>${sw('layer',S.show[k],k)}</div>`).join('');
+function placesList(){if(!REACH||!GN)return[];const B=REACH.B,lim=B[B.length-1];return POI.map((q,i)=>({q,i,dm:REACH.dist[GN.poi[i]]})).filter(x=>isFinite(x.dm)&&x.dm<=lim*1.15).sort((a,b)=>a.dm-b.dm)}
+
+// --- sheets
+function openSheet(title,html,fn){SH=fn||null;$('shT').textContent=title;$('shB').innerHTML=html;$('sheet').hidden=false;$('shB').scrollTop=0;wxCards();wxDays()}
+function closeSheet(){$('sheet').hidden=true;SH=null}
+function refreshSheet(){if(SH&&!$('sheet').hidden&&!(document.activeElement&&document.activeElement.closest('#sheet input')))SH()}
+{let y0=null,dy=0;const sh=document.querySelector('.sheet');for(const id of['grab','shT']){const e=id==='grab'?$('grab'):document.querySelector('.shead');e.addEventListener('pointerdown',ev=>{y0=ev.clientY;dy=0;sh.style.transition='none'});}
+  window.addEventListener('pointermove',ev=>{if(y0==null)return;dy=Math.max(0,ev.clientY-y0);sh.style.transform=`translateY(${dy}px)`});
+  window.addEventListener('pointerup',()=>{if(y0==null)return;y0=null;sh.style.transition='transform .2s';sh.style.transform='';if(dy>90)closeSheet()})}
+function sheetStop(i){const o=REC.out[+i];if(!o)return;const t=o.t,q=encodeURIComponent(`${t[0]}, ${t[1]}`),m=S.mile[S.route];
+  openSheet(`${t[0]}, ${t[1]}`,`<p><span class="tag ${+i?'':'green'}">${esc(o.k)}</span> ${esc(SZ[t[5]])}. ${esc(o.why)}</p>
+  <div class="group">${row({title:'Distance',val:`${num(o.mi)} mi`,chev:false})}${row({title:'Driving time',val:fDur(o.tot),chev:false})}${row({title:'If leaving now',val:`~${fT(o.arr,t[6])}`,chev:false})}${row({title:'Forecast at arrival',extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)||'Loading…'}</span>`,chev:false})}</div>
+  <div class="btns">${+i?`<button class="btn fill" data-act="pick" data-arg="${i}">Make this today's stop</button>`:''}</div>
+  <div class="group" style="margin-top:12px">${row({icon:icn('bed','var(--blue)'),title:'Hotels nearby',href:`https://www.google.com/maps/search/hotels+near+${q}`})}${row({icon:icn('pin','var(--green)'),title:'RV parks nearby',href:`https://www.google.com/maps/search/rv+parks+near+${q}`})}${row({icon:icn('cloud','#5ac8fa'),title:'Full forecast',href:`https://forecast.weather.gov/MapClick.php?lat=${t[3]}&lon=${t[4]}`})}</div>
+  <div class="sec">On the way</div><div class="group">${hazRows(m,t[2])||row({title:'Nothing notable',chev:false})}</div>`)}
+function sheetHaz(){const m=S.mile[S.route],best=REC.out[0],to=best?best.t[2]:m+300,hzs=R().hz.filter(h=>h[0]<to&&h[1]>m),sp=spotsIn(m,to);
+  openSheet('On the way',`${sp.length?`<p>Crosses ${sp.map(s=>esc(s[0])+(s[4]?` (${num(s[4])} ft)`:'')).join(', ')}.</p>`:''}<div class="group">${hzs.map(h=>`<div class="row"><span class="dot" style="background:var(${h[2]==2||h[3]==2?'--red':h[4]==2?'--orange':'--green'})"></span><span class="rt"><b>${esc(townNear(h[0])[0])} → ${esc(townNear(h[1])[0])}</b><small>${['Gentle','Moderate','Steep'][h[2]]} grade · ${['low','some','high'][h[3]]} wind · ${['low','some','high'][h[4]]} snow risk</small><small style="color:var(--ink)">${esc(h[5])}</small></span></div>`).join('')}</div>
+  <div class="group" style="margin-top:12px">${[...new Set(R().towns.filter(t=>t[2]>=m-5&&t[2]<=to).map(t=>t[1]))].filter(x=>S511[x]).map(x=>row({icon:icn('road','#636366'),title:`${x} road conditions`,sub:S511[x][0],href:S511[x][1]})).join('')}</div>`)}
+function sheetAlert(id){const a=alertsAhead().find(x=>x.id===id);if(!a)return;const tz=townBefore(S.mile[S.route])[6],f=townNear(a.m0),t=townNear(a.m1);
+  openSheet(a.ev,`<div class="group">${row({title:'Where',val:f===t?esc(f[0]):`${esc(f[0])} → ${esc(t[0])}`,chev:false})}${row({title:'Starts',val:a.m0-S.mile[S.route]<5?'Here now':`in ${num(a.m0-S.mile[S.route])} mi`,chev:false})}${a.ends?row({title:'Until',val:`${fD(Date.parse(a.ends),tz)}, ${fT(Date.parse(a.ends),tz)}`,chev:false}):''}${row({title:'Severity',val:esc(a.sev||'—'),chev:false})}</div>
+  ${a.hl?`<p><b>${esc(a.hl)}</b></p>`:''}<p class="pre">${esc(String(a.desc||'').slice(0,1600))}</p>${a.ins?`<p class="pre"><b>What to do</b>\n${esc(String(a.ins).slice(0,700))}</p>`:''}`)}
+function sheetAlt(i){const a=ALTS[+i];if(!a)return;const m=S.mile[S.route],dmi=a.mi-a.main,dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;const lv=(x,l)=>a.risk[x]?`<span class="tag ${a.risk[x]==2?'red':'orange'}">${a.risk[x]==2?'High':'Some'} ${l}</span> `:'';
+  openSheet(a.n,`<p>${lv(0,'grade')}${lv(1,'wind')}${lv(2,'snow')}</p><div class="group">${row({title:'Splits off',val:esc(townNear(a.m0)[0]),chev:false})}${row({title:'Rejoins',val:esc(townNear(a.m1)[0]),chev:false})}${row({title:'Turn-off',val:a.m0>m?`in ${num(a.m0-m)} mi`:'passed',chev:false})}${row({title:'Distance',val:`${num(a.mi)} mi vs ${num(a.main)}`,chev:false})}${row({title:'Time',val:Math.abs(dt)<20?'About the same':`${dt<0?'Saves':'Adds'} ${fDur(Math.abs(dt))}`,chev:false})}</div>
+  <p>${esc(a.note)}</p><div class="btns"><button class="btn fill" data-act="altmap" data-arg="${i}">${S.alt===+i?'Hide on map':'Show on map'}</button></div>`)}
+function sheetDay(i){i=+i;const d=plan(S.dayH||8).days[i];if(!d)return;const q=encodeURIComponent(`${d.to[0]}, ${d.to[1]}`);
+  openSheet(`Day ${i+1} · ${dayDate(i)}`,`<div class="group">${row({title:'From',val:esc(d.from[0]),chev:false})}${row({title:'To',val:`${esc(d.to[0])}, ${d.to[1]}`,chev:false})}${row({title:'Distance',val:`${num(d.mi)} mi`,chev:false})}${row({title:'Driving',val:fDur(d.tot),chev:false})}${row({title:'Forecast',extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)||(i>6?'Too far out to forecast':'Loading…')}</span>`,chev:false})}</div>
+  ${d.hz.length?`<p>Crosses ${d.hz.map(s=>esc(s[0])+(s[4]?` (${num(s[4])} ft)`:'')).join(', ')}.</p>`:''}
+  <div class="group" style="margin-top:12px">${row({icon:icn('bed','var(--blue)'),title:`Hotels in ${esc(d.to[0])}`,href:`https://www.google.com/maps/search/hotels+near+${q}`})}${row({icon:icn('pin','var(--green)'),title:'RV parks nearby',href:`https://www.google.com/maps/search/rv+parks+near+${q}`})}</div>`)}
+function sheetPlaces(){const L=placesList(),B=REACH?REACH.B:[];openSheet('Places within reach',L.length?`<p>Drive times from the van, within your ${S.hrs} hours today.</p><div class="group">${L.map(x=>{const k=B.findIndex(b=>b>=x.dm);return row({icon:`<span class="icn" style="background:${k<0?'#8e8e93':bc(k,B.length)}">${k<0?'+':k+1}h</span>`,title:esc(x.q[0]),sub:`${esc(x.q[3])} · ${fDur(x.dm)} away`,href:`https://www.google.com/maps/dir/?api=1&destination=${x.q[1]},${x.q[2]}`})}).join('')}</div>`:'<p>Nothing on the list is within today\'s hours. Add hours or move the van.</p>')}
+function sheetLayers(){openSheet('Map layers',`<div class="group">${layerRows()}</div><div class="legend"><span><i style="background:#1b4f9c"></i>Route</span><span><i style="background:#e0334c"></i>Steep or windy</span><span><i style="background:#b45309"></i>Alternate</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span><span><i style="background:#f29a3f;opacity:.6"></i>Weather alert</span></div>${placesList().length?`<div class="group">${row({icon:icn('star','var(--purple)'),title:'Places within reach',val:String(placesList().length),act:'places'})}</div>`:''}`,sheetLayers)}
+function sheetSetLoc(){const I=posInfo(),ts=R().towns,ix=ts.indexOf(townNear(I.m));
+  openSheet('Where is the van?',`<p style="margin-top:0">${esc(I.place)} · ${esc(I.sub)}</p>
+  <button class="btn fill big" data-act="gpsNow" style="width:100%">Use this phone's location</button>
+  <div style="margin-top:12px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div>
+  <div class="sec">Tap a town</div><div class="chips">${ts.slice(Math.max(0,ix-2),Math.max(0,ix-2)+10).map(t=>`<button class="chip${t===townNear(I.m)&&Math.abs(t[2]-I.m)<4?' cur':''}" data-act="ci" data-arg="${ts.indexOf(t)}">${esc(t[0])}${t[2]>I.m+3?`<small>+${num(t[2]-I.m)}</small>`:''}</button>`).join('')}</div>
+  <div class="sec">Paste coordinates or a map link</div><form id="geo" style="display:flex;gap:8px"><input class="field" id="geoIn" placeholder="35.19, -111.65" autocomplete="off" aria-label="Coordinates, map link or town"><button class="btn fill" style="flex:none" type="submit">Set</button></form>
+  <div class="sec">Any town</div><select class="field" id="town">${ts.map((t,i)=>`<option value="${i}"${i===ix?' selected':''}>${esc(t[0])}, ${t[1]}</option>`).join('')}</select>
+  <div class="sec"><span>Exact mile</span><span id="mileLbl">mile ${num(I.m)} of ${num(I.end)}</span></div><input type="range" id="mile" min="0" max="${Math.round(I.end)}" step="1" value="${Math.round(I.m)}" aria-label="Mile along the route">
+  <p class="foot">Dragging the van on the map works too.</p>`,sheetSetLoc)}
+
+// --- tabs and rendering
+function showTab(t){if(!$('v-'+t))t='home';TAB=t;LS.set('tab',t);for(const v of document.querySelectorAll('.view'))v.classList.toggle('on',v.dataset.tab===t);
+  for(const b of document.querySelectorAll('.tabbar [data-go]'))b.toggleAttribute('aria-current',b.dataset.go===t),b.dataset.go===t&&b.setAttribute('aria-current','page');
+  if(t==='map')requestAnimationFrame(()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(!mapShown&&W){mapShown=true;focusVan()}else if(vb&&W){const c=ctr();vb.h=vb.w*Hh/W;vb.y=c[1]-vb.h/2;apply();keepVan()}});
+  wxCards();wxDays()}
+function update(full){REC=recs();renderHome();renderPlan();renderWeather();renderMore();renderMapBits();wxCards();wxDays();wxAlerts();scheduleReach();keepVan();drawOverlay()}
+function header(){document.title=`${TRIP.title} · Roofoos Travel`;$('homeLbl').textContent=ROLE==='driver'?'Drive':'Home'}
+function renderExtra(){renderMapBits();refreshSheet()}
+function setRoute(k){const old=S.route;if(k===old||!DATA[k])return;const t=townNear(S.mile[old]);S.route=k;S.alt=-1;const same=DATA[k].towns.find(x=>x[0]===t[0]);if(same&&!S.mile[k])S.mile[k]=same[2];rkey='';ALERTS=[];alAt=0;base();focusVan();update(true);save()}
 const moved=()=>{S.posAt=Date.now()};
 const estMile=()=>{const m=S.mile[S.route];if(!S.drv||!S.posAt)return m;return Math.min(total(),m+Math.min(S.hrs,(Date.now()-S.posAt)/H)*S.speed)};
-function checkIn(mile,msg,ll,src){S.mile[S.route]=Math.max(0,Math.min(total(),mile));moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});save();update();focusVan();$('geoMsg').textContent=msg||''}
+function checkIn(mile,msg,ll,src){S.mile[S.route]=Math.max(0,Math.min(total(),mile));moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});FOLLOW=true;save();update();refreshSheet();if(msg)toast(msg)}
 function parseLoc(t){t=String(t||'');let m=t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/)||t.match(/[?&](?:q|ll|query|destination|sll)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i)||t.match(/(-?\d{1,2}\.\d{2,})\s*[, ]\s*(-?\d{1,3}\.\d{2,})/);
   if(m){let la=+m[1],lo=+m[2];if(lo>0&&lo<130)lo=-lo;if(la>24&&la<50&&lo<-66&&lo>-125)return[lo,la]}
   m=t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*N[\s,]+(\d{2,3})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*W/i);
   if(m)return[-(+m[4]+m[5]/60+(+m[6]||0)/3600),+m[1]+m[2]/60+(+m[3]||0)/3600];return null}
-$('geo').addEventListener('submit',e=>{e.preventDefault();const v=$('geoIn').value.trim(),q=parseLoc(v);
-  if(!q){const t=R().towns.find(x=>v&&x[0].toLowerCase().startsWith(v.toLowerCase()));if(t){checkIn(t[2],`Set to ${t[0]}.`);$('geoIn').value='';return}$('geoMsg').textContent='Couldn\'t read that. Paste coordinates like 35.19, -111.65, a Google or Apple Maps link that contains them, or a town name.';return}
-  const[x,y]=P(q),mi=snap(x,y),off=hv(q[0],q[1],...ptAt(mi));checkIn(mi,off>15?`That spot is ${num(off)} mi off the route; the van is set to the nearest point on it.`:`Set from coordinates${off>2?`, ${num(off)} mi off the route`:''}.`,q,'paste');$('geoIn').value=''});
-document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.route)setRoute(b.dataset.route);
-  else if(b.dataset.tg){const k=b.dataset.tg;S.show[k]=!S.show[k];save();if(k==='roads')drawRoads();if(k==='reach')drawReach();if(k==='alts')drawAlts();if(k==='trail')drawTrail();update()}
-  else if(b.dataset.alt!=null){const i=+b.dataset.alt;S.alt=S.alt===i?-1:i;drawAlts();if(S.alt>=0){const a=ALTS[i];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of a.line){const[x,y]=P(q);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}const W=svg.clientWidth,Hh=svg.clientHeight,ar=W/Hh;let w=Math.max((x1-x0)*1.3+.5,((y1-y0)*1.3+.5)*ar);vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-w/ar/2,w,h:w/ar};apply();$('box').scrollIntoView({behavior:'smooth',block:'start'})}save();update()}
-  else if(b.dataset.pick){const o=REC.out.find(x=>x.t[0]===b.dataset.pick);if(o){S.hrs=Math.max(.5,Math.ceil(o.tot/6+.01)/10);save();update()}}
-  else if(b.dataset.ci!=null){const t=R().towns[+b.dataset.ci];checkIn(t[2],'',[t[4],t[3]],'town');$('gpsMsg').textContent=`Checked in at ${t[0]}.`}
-  else if(b.dataset.drv!=null){S.drv=b.dataset.drv==='1';moved();save();update()}
-  else if(b.dataset.pace!=null){S.dayH=+b.dataset.pace;save();update()}
-  else if(b.id==='hm'){S.hrs=Math.max(.5,Math.round((S.hrs-.5)*2)/2);save();update()}else if(b.id==='hp'){S.hrs=Math.min(16,Math.round((S.hrs+.5)*2)/2);save();update()}});
-$('mile').addEventListener('input',e=>{S.mile[S.route]=+e.target.value;update()});$('mile').addEventListener('change',()=>checkIn(S.mile[S.route],'',null,'mile'));
+document.addEventListener('submit',e=>{if(e.target.id!=='geo')return;e.preventDefault();const v=$('geoIn').value.trim(),q=parseLoc(v);
+  if(!q){const t=R().towns.find(x=>v&&x[0].toLowerCase().startsWith(v.toLowerCase()));if(t){checkIn(t[2],`Van set to ${t[0]}.`,[t[4],t[3]],'town');return}toast('Couldn\'t read that. Try coordinates like 35.19, -111.65, a map link that contains them, or a town name.');return}
+  const[x,y]=P(q),mi=snap(x,y),off=hv(q[0],q[1],...ptAt(mi));checkIn(mi,off>15?`That spot is ${num(off)} mi off the route, so the van is on the nearest point of it.`:'Van set from coordinates.',q,'paste')});
+document.addEventListener('input',e=>{if(e.target.id==='mile'){S.mile[S.route]=+e.target.value;$('mileLbl').textContent=`mile ${num(+e.target.value)} of ${num(total())}`;renderMapBits();drawOverlay()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='mile')checkIn(S.mile[S.route],'Van moved.',null,'mile');else if(t.id==='town'){const x=R().towns[+t.value];checkIn(x[2],`Van set to ${x[0]}.`,[x[4],x[3]],'town')}});
+function askRole(){if(!ROLE)$('role').hidden=false}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();showTab(g.dataset.go);if(!$('sheet').hidden&&g.closest('#sheet'))closeSheet();return}
+  const b=e.target.closest('[data-act],[data-role]');if(!b)return;if(b.dataset.role){ROLE=b.dataset.role;LS.set('role',ROLE);$('role').hidden=true;header();update();return}
+  const a=b.dataset.act,v=b.dataset.arg;
+  switch(a){
+    case'close':closeSheet();break;
+    case'setloc':sheetSetLoc();break;case'layers':sheetLayers();break;case'places':sheetPlaces();break;
+    case'gpsNow':gpsNow();break;case'gpsLive':gpsLiveToggle();refreshSheet();break;
+    case'drv':S.drv=v==='1';moved();save();update();refreshSheet();break;
+    case'ci':{const t=R().towns[+v];checkIn(t[2],`Checked in at ${t[0]}.`,[t[4],t[3]],'town');break}
+    case'hrs':S.hrs=Math.min(16,Math.max(.5,Math.round((S.hrs+ +v)*2)/2));save();update();break;
+    case'spd':S.speed=Math.min(85,Math.max(30,S.speed+ +v));save();update();break;
+    case'pace':S.dayH=+v;save();update();break;
+    case'planseg':PLANSEG=v;renderPlan();wxDays();break;
+    case'plantrip':PLANSEG='trip';showTab('plan');renderPlan();wxDays();break;
+    case'stop':sheetStop(v);break;case'haz':sheetHaz();break;case'alert':sheetAlert(v);break;case'alt':sheetAlt(v);break;case'day':sheetDay(v);break;
+    case'pick':{const o=REC.out[+v];if(o){S.hrs=Math.max(.5,Math.ceil(o.tot/6+.01)/10);save();update();closeSheet();toast(`Today's stop: ${o.t[0]}.`)}break}
+    case'altmap':{const i=+v;S.alt=S.alt===i?-1:i;if(S.alt>=0)S.show.alts=true;drawAlts();save();closeSheet();if(S.alt>=0){const al=ALTS[i];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of al.line){const[x,y]=P(q);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}showTab('map');requestAnimationFrame(()=>{const W=svg.clientWidth||400,Hh=svg.clientHeight||600,ar=W/Hh;let w=Math.max((x1-x0)*1.4+.5,((y1-y0)*1.4+.5)*ar);FOLLOW=false;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-w/ar/2,w,h:w/ar};apply();renderMapBits()})}update();break}
+    case'role':ROLE=v;LS.set('role',ROLE);header();update();break;
+    case'route':setRoute(v);break;
+    case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
+  }});
+document.getElementById('zvan').onclick=()=>{FOLLOW=true;focusVan();renderMapBits()};
+document.getElementById('zfit').onclick=()=>{FOLLOW=false;fit(0,total());renderMapBits()};
 const focusVan=()=>{const m=S.mile[S.route];fit(Math.max(0,m-40),Math.min(total(),m+(REC&&REC.reach||400)+60))};
-$('town').addEventListener('change',e=>{const t=R().towns[+e.target.value];checkIn(t[2],'',[t[4],t[3]],'town')});
-$('hrs').addEventListener('change',e=>{const v=+e.target.value;if(v>0){S.hrs=Math.min(16,v);save()}update()});
-$('speed').addEventListener('change',e=>{const v=+e.target.value;if(v>=30&&v<=85){S.speed=v;save()}update()});
-setInterval(()=>{if(!mode)update()},60e3);
+setInterval(()=>{if(!mode&&$('sheet').hidden)update()},60e3);
+
 // ---------- sign-in + API ----------
-const LS={get:(k,d)=>{try{const v=localStorage.getItem('roofoos:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem('roofoos:'+k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem('roofoos:'+k)}catch(e){}}};
 let KEY=LS.get('key','');
 {const h=location.hash.match(/key=([^&]+)/);if(h){KEY=decodeURIComponent(h[1]);LS.set('key',KEY);history.replaceState(null,'',location.pathname+location.search)}}
 const stat=m=>$('status').textContent=m;
@@ -246,8 +352,8 @@ async function api(path,opt={}){
   if(!r.ok&&r.status!==204){let m='';try{m=(await r.clone().json()).error||''}catch(e){}const er=new Error('http '+r.status);er.detail=m||`HTTP ${r.status}`;throw er}
   return r}
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();KEY=$('lockIn').value.trim();if(!KEY)return;$('lockErr').textContent='Checking…';
-  try{await api('ping');LS.set('key',KEY);$('lock').hidden=true;$('lockIn').value='';startSync()}catch(err){if(err.message!=='auth')$('lockErr').textContent=err.detail?`Server problem: ${err.detail}.`:'Can\'t reach the server. Check the connection and try again.'}});
-$('signOut').addEventListener('click',()=>{KEY='';LS.del('key');stopGps();showLock()});
+  try{await api('ping');LS.set('key',KEY);$('lock').hidden=true;$('lockIn').value='';startSync();askRole()}catch(err){if(err.message!=='auth')$('lockErr').textContent=err.detail?`Server problem: ${err.detail}.`:'Can\'t reach the server. Check the connection and try again.'}});
+$('signOut').addEventListener('click',()=>{KEY='';LS.del('key');stopGps();LS.del('role');ROLE=null;showLock()});
 $('copyLink').addEventListener('click',async()=>{const u=`${location.origin}${location.pathname}${location.search}#key=${encodeURIComponent(KEY)}`;try{await navigator.clipboard.writeText(u);stat('Sign-in link copied. Anyone with it can see the trip, so send it only to people on it.')}catch(e){stat(u)}});
 
 // ---------- shared state sync (merge patches; poll every 10 s while visible) ----------
@@ -288,7 +394,7 @@ function drawTrail(){const g=G.tr;if(!g)return;g.innerHTML='';if(!S.show.trail||
 
 // ---------- GPS ----------
 let LIVE=LS.get('live',false),watchId=null,lock=null,lastSent=null;
-const gmsg=m=>$('gpsMsg').textContent=m;
+const gmsg=m=>toast(m);
 async function wake(){try{if('wakeLock' in navigator&&LIVE&&document.visibilityState==='visible'){lock=await navigator.wakeLock.request('screen')}}catch(e){lock=null}}
 function nearestRoute(lon,lat){let best=null;for(const k in DATA){const prev=S.route;S.route=k;const[x,y]=P([lon,lat]),mi=snap(x,y),off=hv(lon,lat,...ptAt(mi));S.route=prev;if(!best||off<best.off)best={k,mi,off}}return best}
 function onFix(pos,force){const c=pos.coords,t=pos.timestamp||Date.now(),lat=c.latitude,lon=c.longitude,spd=c.speed!=null&&c.speed>=0?c.speed*2.23694:null;
@@ -299,15 +405,15 @@ function onFix(pos,force){const c=pos.coords,t=pos.timestamp||Date.now(),lat=c.l
   if(spd!=null)S.drv=spd>4;
   const moved=lastSent?hv(lon,lat,lastSent.lon,lastSent.lat):1e9;
   if(force||!lastSent||t-lastSent.t>120e3||moved>1){lastSent={t,lat,lon};sendPos({t,lat,lon,acc:c.accuracy,spd,mile:S.mile[S.route],src:'gps'});save()}else persist();
-  gmsg(`${use.off>3?`${num(use.off)} mi from the route; van set to the nearest point.`:'Location updated.'}${note}${c.accuracy>500?' Low accuracy.':''}`);update()}
+  if(force||note)gmsg(`${use.off>3?`${num(use.off)} mi from the route; van set to the nearest point.`:'Location updated.'}${note}${c.accuracy>500?' Low accuracy.':''}`);update()}
 function gpsErr(e){gmsg(e.code===1?'Location is blocked. On iPhone: Settings › Privacy & Security › Location Services › Safari Websites (or this app) › While Using.':e.code===3?'GPS timed out. Try again with a clear view of the sky.':'Couldn\'t get a location right now.')}
-$('gpsNow').addEventListener('click',()=>{if(!navigator.geolocation)return gmsg('This browser has no GPS access.');gmsg('Finding location…');navigator.geolocation.getCurrentPosition(p=>onFix(p,true),gpsErr,{enableHighAccuracy:true,timeout:30e3,maximumAge:15e3})});
-function startGps(){if(!navigator.geolocation){gmsg('This browser has no GPS access.');return}LIVE=true;LS.set('live',true);$('gpsLive').setAttribute('aria-pressed','true');
+function gpsNow(){if(!navigator.geolocation)return gmsg('This browser has no GPS access.');gmsg('Finding location…');navigator.geolocation.getCurrentPosition(p=>onFix(p,true),gpsErr,{enableHighAccuracy:true,timeout:30e3,maximumAge:15e3})}
+function startGps(){if(!navigator.geolocation){gmsg('This browser has no GPS access.');return}LIVE=true;LS.set('live',true);
   if(watchId==null)watchId=navigator.geolocation.watchPosition(p=>onFix(p,false),gpsErr,{enableHighAccuracy:true,timeout:60e3,maximumAge:30e3});wake();
   if(S.gps){S.gps={...S.gps,live:true};save()}
-  gmsg('Live GPS on. It sends her position every couple of minutes while this app is open; iPhone pauses it when the screen locks or another app is in front.')}
-function stopGps(){LIVE=false;LS.set('live',false);$('gpsLive').setAttribute('aria-pressed','false');if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;try{lock&&lock.release()}catch(e){}lock=null;if(S.gps){S.gps={...S.gps,live:false};save()}}
-$('gpsLive').addEventListener('click',()=>{LIVE?(stopGps(),gmsg('Live GPS off.')):startGps()});
+  gmsg('Live GPS on. Keep the app open: iPhone pauses it when the screen locks or another app is in front.')}
+function stopGps(){LIVE=false;LS.set('live',false);if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;try{lock&&lock.release()}catch(e){}lock=null;if(S.gps){S.gps={...S.gps,live:false};save()}}
+function gpsLiveToggle(){LIVE?(stopGps(),gmsg('Live GPS off.')):startGps();update()}
 
 // ---------- weather (National Weather Service) ----------
 const NWS='https://api.weather.gov',WXC={pt:LS.get('nwspt',{}),hr:{},dy:{},al:{}};
@@ -343,23 +449,17 @@ async function wxAlerts(force){const m=S.mile[S.route],key=S.route;if(alBusy||(!
     const rank={Extreme:0,Severe:1,Moderate:2,Minor:3,Unknown:4};ALERTS=Object.values(by).sort((a,b)=>a.m0-b.m0||rank[a.sev]-rank[b.sev]);ALERTS.key=key;ALERTS.ok=true;alAt=Date.now();alMile=m}
   catch(e){ALERTS=[];ALERTS.key=key;ALERTS.ok=false;alAt=Date.now()-8*60e3}
   alBusy=false;renderWx();drawWxMap()}
-function renderWx(){const m=S.mile[S.route],end=Math.min(total(),m+AHEAD),tz=townBefore(m)[6];
-  if(ALERTS.ok===undefined){$('wx').innerHTML='';return}
-  if(!ALERTS.ok){$('wx').innerHTML=`<h2>Weather alerts ahead</h2><div class="ok" style="border-left-color:var(--mute)">Couldn't reach the National Weather Service${navigator.onLine?'':' (offline)'}. Will retry automatically.</div>`;return}
-  const head=`<h2>Weather alerts ahead <small>next ${num(end-m)} mi · checked ${fT(alAt,tz)}</small></h2>`;
-  if(!ALERTS.length){$('wx').innerHTML=head+`<div class="ok">No active National Weather Service alerts along the route to ${esc(townNear(end)[0])}.</div>`;return}
-  $('wx').innerHTML=head+`<ul>${ALERTS.map(a=>{const f=townNear(a.m0),t=townNear(a.m1),where=f===t?`near ${esc(f[0])}`:`${esc(f[0])} → ${esc(t[0])}`;const sev=a.sev==='Extreme'||a.sev==='Severe'||/blizzard|winter storm warning|high wind warning|ice storm/i.test(a.ev);
-    return`<li class="${sev?'sev':''}"><b>${esc(a.ev)}</b><span class="w">${where} · ${a.m0-m<5?'here now':`starts ~${num(a.m0-m)} mi ahead`}${a.ends?` · until ${fD(Date.parse(a.ends),tz)} ${fT(Date.parse(a.ends),tz)}`:''}</span><details><summary>Details</summary><p>${esc((a.hl?a.hl+'\n\n':'')+String(a.desc||'').slice(0,900))}${a.ins?esc('\n\n'+String(a.ins).slice(0,400)):''}</p></details></li>`}).join('')}</ul>`}
+function renderWx(){update()}
 function drawWxMap(){const g=G.wx;if(!g)return;g.innerHTML='';if(!ALERTS.ok)return;const r=R();for(const a of ALERTS){const m0=Math.max(0,a.m0-22),m1=Math.min(total(),a.m1+22),pts=r.line.filter((p,i)=>r.cum[i]>=m0&&r.cum[i]<=m1);
   const sev=a.sev==='Extreme'||a.sev==='Severe';el('path',{d:pathOf([ptAt(m0),...pts,ptAt(m1)]),fill:'none',stroke:sev?'#e0334c':'#f29a3f','stroke-opacity':.35,'stroke-width':18,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'},g)}}
 setInterval(()=>{if(document.visibilityState==='visible')wxAlerts()},5*60e3);
 
 // ---------- start ----------
 header();base();fit(0,total());update(true);focusVan();
-$('gpsLive').setAttribute('aria-pressed',String(!!LIVE));if(LIVE)startGps();
+if(LIVE&&navigator.geolocation){LIVE=false;startGps()}
 fetch('data/roads.json').then(r=>r.ok?r.json():null).then(j=>{if(j){RD=j;LBL=j.l.sort((a,b)=>b[4]-a[4]);buildGraph();rkey='';drawRoads();scheduleReach()}}).catch(()=>{});
 fetch('data/states.json').then(r=>r.ok?r.json():null).then(j=>{if(j){states=j;base();apply()}}).catch(()=>{});
-if(KEY)startSync();else showLock();
+showTab(TAB);if(KEY){startSync();askRole()}else showLock();
 syncStat();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();

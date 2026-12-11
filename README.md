@@ -26,7 +26,19 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
 - **Plan**: *Today* (hours left, where to stop, what's on the way) and *Whole trip* (hours a day → days and
   arrival, day by day with forecasts, alternate routes).
 - **Weather**: NWS alerts on the next 600 miles, forecasts where she'll stop, state road-condition links.
-- **Settings**: role, Live GPS, route, speed, map layers, vehicle notes, sharing.
+- **Journal**: statuses, mood, notes, photos, milestones (state lines, summits, halfway), family cheers, and
+  private messages between driver and co-pilot.
+- **Settings** (gear on Home): role, Live GPS, names, what family sees, route, speed, map layers, notes, sharing.
+
+## Family page
+
+`/family/` is a read-only page for family: where the van is, progress and arrival, tonight's stop, weather on
+the way, notes, photos and milestones, plus a **Send a cheer** box. It never shows the driver/co-pilot messages.
+The driver picks how precise the location is in Settings: nearest **town**, **exact** with trail, **delayed**
+about 45 minutes, or **hidden**. Family share one passphrase (`FAMILY_KEY`); there are no per-person accounts.
+
+Photos are resized on the phone (about 1600 px) and stored in D1, capped at 400 photos and 250 MB per trip,
+well inside the free plan's 5 GB.
 
 ## Setup on Cloudflare (one time)
 
@@ -39,6 +51,8 @@ automatically through Workers Builds.
    (deploy command `npx wrangler deploy`). The D1 binding comes from `wrangler.jsonc`.
 3. **Passphrase.** In the Worker: *Settings → Variables and Secrets → Add*: type **Secret**, name `TRIP_KEY`,
    value: a passphrase you choose. Everyone on the trip uses it to open the app. Secrets survive redeploys.
+   Optionally add a second secret, `FAMILY_KEY`, to turn on the family page. Use **Runtime** variables, not the
+   Build section.
 4. Open the `*.workers.dev` address, enter the passphrase, then use **Copy sign-in link** at the bottom of the
    page and send that link to the driver. Opening it signs her in on her phone.
 

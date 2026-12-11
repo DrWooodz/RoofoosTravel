@@ -18,7 +18,7 @@ const fD=(t,tz)=>{const d=L(t,tz);return `${WD[d.getUTCDay()]} ${MO[d.getUTCMont
 const fDur=m=>{m=Math.max(0,Math.round(m));return m<60?`${m} min`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
 const num=n=>Math.round(n).toLocaleString('en-US');
 const zeroMiles=()=>Object.fromEntries(Object.keys(DATA).map(k=>[k,0]));
-function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrs:8,speed:65,dayH:8,show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1}}
+function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrs:8,speed:65,dayH:8,share:'town',names:{driver:'',copilot:''},seen:{},status:null,mood:null,pub:{},show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1}}
 function fix(o){o=o||{};const v=o.v||0;o=Object.assign(fresh(),o);o.show=Object.assign(fresh().show,o.show||{});o.mile=Object.assign(zeroMiles(),o.mile||{});
   if(v<3){for(const k in SC)o.mile[k]=(o.mile[k]||0)*SC[k];if(o.speed==60)o.speed=65}
   if(v<4){if(o.plan==='nonstop')o.dayH=0;for(const k of['plan','when','dep','startH','endH','brkEvery','brkMin'])delete o[k];o.v=4}
@@ -200,18 +200,20 @@ function rowArrive(){const p=plan(S.dayH),n=p.days.length,last=p.days[n-1];if(!l
 function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',pct=Math.min(100,I.m/I.end*100);
   if(I.left<3){$('v-home').innerHTML=`<header class="lt"><h1>${driver?'Drive':'Overview'}</h1></header><div class="card hero"><h2>Made it to ${esc(R().towns[R().towns.length-1][0])}</h2><p>${num(I.end)} miles. Nice driving.</p></div>`;return}
   const ts=R().towns,ix=ts.indexOf(townNear(I.m)),chips=ts.slice(Math.max(0,ix-1),Math.max(0,ix-1)+8).map(t=>`<button class="chip${t===townNear(I.m)&&Math.abs(t[2]-I.m)<4?' cur':''}" data-act="ci" data-arg="${ts.indexOf(t)}">${esc(t[0])}${t[2]>I.m+3?`<small>+${num(t[2]-I.m)}</small>`:''}</button>`).join('');
-  if(driver){$('v-home').innerHTML=`<header class="lt"><p>${esc(TRIP.title)}</p><h1>Drive</h1></header>
+  const gear=`<button class="fab gear" data-go="more" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>`;
+  if(driver){$('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)}</p><h1>Drive</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>You're near</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}</p>
       <button class="btn fill big" data-act="gpsNow" style="width:100%;margin-top:16px">Update location</button>
       <div class="row" style="padding:14px 0 4px"><span class="rt"><b>Live GPS</b><small>Updates every few minutes and keeps the screen on</small></span>${sw('gpsLive',LIVE)}</div>
       <div style="margin-top:10px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div></div>
     <div class="sec">Or tap where you are</div><div class="chips">${chips}</div>
-    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}</div>`;return}
-  $('v-home').innerHTML=`<header class="lt"><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></header>
-    <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>
+    ${statusCard()}
+    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('copilot'))}`,act:'compose',arg:'msg'})}</div>`;return}
+  $('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></div>${gear}</header>${bannerHTML()}
+    <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>${driverLine()}
       <div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div><div class="progl"><span>${num(I.m)} mi driven</span><span>${num(I.left)} mi · ${fDur(miToMin(I.left))} to go</span></div>
       <div class="btns"><button class="btn" data-go="map">Map</button><button class="btn" data-act="setloc">Set location</button></div></div>
-    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}</div>`}
+    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('driver'))}`,act:'compose',arg:'msg'})}</div>`}
 function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
   const n=placesList().length;$('mbottom').innerHTML=`${ROLE==='driver'?'<button class="pill fill" data-act="gpsNow">Update location</button>':'<button class="pill" data-act="setloc">Set location</button>'}${S.show.poi&&n?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
   $('zvan').classList.toggle('on',FOLLOW)}
@@ -242,9 +244,12 @@ function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhe
     ${best?`<div class="sec">${ROLE==='driver'?'Where you\'ll stop':'Where she\'ll stop'}</div><div class="group">${row({icon:icn('bed','var(--green)'),title:`Tonight · ${esc(best.t[0])}`,sub:`Arriving ~${fT(best.arr,best.t[6])}`,extra:`<span class="fc" data-fc="${best.t[3]},${best.t[4]},${best.arr}">${fcText(best.t[3],best.t[4],best.arr)}</span>`,act:'stop',arg:0})}${P0.days.slice(1,6).map((d,j)=>{const i=j+1;return row({icon:icn('day','var(--blue)'),title:`${dayDate(i)} · ${esc(d.to[0])}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)||'Forecast…'}</span>`,act:'day',arg:i})}).join('')}</div><p class="foot">Later nights follow the ${S.dayH||8}-hours-a-day plan.</p>`:''}
     <div class="sec">Road conditions ahead</div><div class="group">${sts.map(x=>row({icon:icn('road','#636366'),title:`${x} · ${S511[x][0]}`,href:S511[x][1]})).join('')}</div>`;
   const b=$('wxBadge'),n=A.filter(sevA).length||A.length;b.hidden=!n;b.textContent=n}
-function renderMore(){$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
+function renderMore(){if(document.activeElement&&document.activeElement.closest('#moreBody input'))return;$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
     <div class="row"><span class="rt"><b>Used by</b></span><div style="width:190px">${segc('role',[['driver','Driver'],['copilot','Co-pilot']],ROLE)}</div></div>
     <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div></div>
+  <div class="sec">Names</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
+  <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row" data-act="famlink"><span class="rt blue">Copy family link</span></button></div>
+  <p class="foot">Family can see statuses, notes, photos, milestones and cheers, never your messages to each other. The driver decides how precise the location is.</p>
   <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r])=>`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`).join('')}</div>
   <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
   <div class="sec">Map</div><div class="group">${layerRows()}</div>
@@ -297,13 +302,13 @@ function showTab(t){if(!$('v-'+t))t='home';TAB=t;LS.set('tab',t);for(const v of 
   for(const b of document.querySelectorAll('.tabbar [data-go]'))b.toggleAttribute('aria-current',b.dataset.go===t),b.dataset.go===t&&b.setAttribute('aria-current','page');
   if(t==='map')requestAnimationFrame(()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(!mapShown&&W){mapShown=true;focusVan()}else if(vb&&W){const c=ctr();vb.h=vb.w*Hh/W;vb.y=c[1]-vb.h/2;apply();keepVan()}});
   wxCards();wxDays()}
-function update(full){REC=recs();renderHome();renderPlan();renderWeather();renderMore();renderMapBits();wxCards();wxDays();wxAlerts();scheduleReach();keepVan();drawOverlay()}
+function update(full){REC=recs();renderHome();renderPlan();renderWeather();renderMore();renderJournal();renderMapBits();updatePub();{const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}wxCards();wxDays();wxAlerts();scheduleReach();keepVan();drawOverlay()}
 function header(){document.title=`${TRIP.title} · Roofoos Travel`;$('homeLbl').textContent=ROLE==='driver'?'Drive':'Home'}
 function renderExtra(){renderMapBits();refreshSheet()}
 function setRoute(k){const old=S.route;if(k===old||!DATA[k])return;const t=townNear(S.mile[old]);S.route=k;S.alt=-1;const same=DATA[k].towns.find(x=>x[0]===t[0]);if(same&&!S.mile[k])S.mile[k]=same[2];rkey='';ALERTS=[];alAt=0;base();focusVan();update(true);save()}
 const moved=()=>{S.posAt=Date.now()};
 const estMile=()=>{const m=S.mile[S.route];if(!S.drv||!S.posAt)return m;return Math.min(total(),m+Math.min(S.hrs,(Date.now()-S.posAt)/H)*S.speed)};
-function checkIn(mile,msg,ll,src){S.mile[S.route]=Math.max(0,Math.min(total(),mile));moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});FOLLOW=true;save();update();refreshSheet();if(msg)toast(msg)}
+function checkIn(mile,msg,ll,src){const prev=S.mile[S.route];S.mile[S.route]=Math.max(0,Math.min(total(),mile));milestones(prev,S.mile[S.route]);moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});FOLLOW=true;save();update();refreshSheet();if(msg)toast(msg)}
 function parseLoc(t){t=String(t||'');let m=t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/)||t.match(/[?&](?:q|ll|query|destination|sll)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i)||t.match(/(-?\d{1,2}\.\d{2,})\s*[, ]\s*(-?\d{1,3}\.\d{2,})/);
   if(m){let la=+m[1],lo=+m[2];if(lo>0&&lo<130)lo=-lo;if(la>24&&la<50&&lo<-66&&lo>-125)return[lo,la]}
   m=t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*N[\s,]+(\d{2,3})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*W/i);
@@ -312,7 +317,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='geo')return;e.preventDe
   if(!q){const t=R().towns.find(x=>v&&x[0].toLowerCase().startsWith(v.toLowerCase()));if(t){checkIn(t[2],`Van set to ${t[0]}.`,[t[4],t[3]],'town');return}toast('Couldn\'t read that. Try coordinates like 35.19, -111.65, a map link that contains them, or a town name.');return}
   const[x,y]=P(q),mi=snap(x,y),off=hv(q[0],q[1],...ptAt(mi));checkIn(mi,off>15?`That spot is ${num(off)} mi off the route, so the van is on the nearest point of it.`:'Van set from coordinates.',q,'paste')});
 document.addEventListener('input',e=>{if(e.target.id==='mile'){S.mile[S.route]=+e.target.value;$('mileLbl').textContent=`mile ${num(+e.target.value)} of ${num(total())}`;renderMapBits();drawOverlay()}});
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='mile')checkIn(S.mile[S.route],'Van moved.',null,'mile');else if(t.id==='town'){const x=R().towns[+t.value];checkIn(x[2],`Van set to ${x[0]}.`,[x[4],x[3]],'town')}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.name){S.names={...(S.names||{}),[t.dataset.name]:t.value.trim().slice(0,40)};save();update();return}if(t.id==='mile')checkIn(S.mile[S.route],'Van moved.',null,'mile');else if(t.id==='town'){const x=R().towns[+t.value];checkIn(x[2],`Van set to ${x[0]}.`,[x[4],x[3]],'town')}});
 function askRole(){if(!ROLE)$('role').hidden=false}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();showTab(g.dataset.go);if(!$('sheet').hidden&&g.closest('#sheet'))closeSheet();return}
   const b=e.target.closest('[data-act],[data-role]');if(!b)return;if(b.dataset.role){ROLE=b.dataset.role;LS.set('role',ROLE);$('role').hidden=true;header();update();return}
@@ -332,6 +337,17 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'pick':{const o=REC.out[+v];if(o){S.hrs=Math.max(.5,Math.ceil(o.tot/6+.01)/10);save();update();closeSheet();toast(`Today's stop: ${o.t[0]}.`)}break}
     case'altmap':{const i=+v;S.alt=S.alt===i?-1:i;if(S.alt>=0)S.show.alts=true;drawAlts();save();closeSheet();if(S.alt>=0){const al=ALTS[i];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of al.line){const[x,y]=P(q);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}showTab('map');requestAnimationFrame(()=>{const W=svg.clientWidth||400,Hh=svg.clientHeight||600,ar=W/Hh;let w=Math.max((x1-x0)*1.4+.5,((y1-y0)*1.4+.5)*ar);FOLLOW=false;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-w/ar/2,w,h:w/ar};apply();renderMapBits()})}update();break}
     case'role':ROLE=v;LS.set('role',ROLE);header();update();break;
+    case'status':{const st=STX[v];S.status={k:v,t:Date.now()};S.drv=v==='road';moved();save();update();addPost({kind:'status',text:v},true);toast(st[1]);break}
+    case'mood':case'energy':{const md={...(S.mood||{})};if(a==='mood')md.v=+v;else md.e=+v;const lastT=md.t||0;md.t=Date.now();S.mood=md;save();update();clearTimeout(window.__mt);window.__mt=setTimeout(()=>{if(Date.now()-lastT>15*60e3||a==='energy')addPost({kind:'mood',mood:md.v||3,energy:md.e||null},true)},2500);if(md.e===1&&a==='energy')toast('Noted. Your co-pilot will see you\'re tired.');break}
+    case'compose':sheetCompose(v);break;case'ck':{const keep=$('ctext')?$('ctext').value:'';CK=v;sheetCompose.draw();$('ctext').value=keep;break}
+    case'quick':$('ctext').value=v;break;case'send':sendCompose();break;
+    case'post':sheetPost(v);break;
+    case'postdel':(async()=>{try{await api('posts/delete',{method:'POST',body:JSON.stringify({id:+v})});POSTS=POSTS.filter(p=>String(p.id)!==String(v));closeSheet();renderPostsUI();toast('Deleted.')}catch(e){toast('Couldn\'t delete right now.')}})();break;
+    case'speak':{const p=POSTS.find(x=>String(x.id)===String(v));if(p)speak(`${p.kind==='msg'?'Message from '+roleName(p.role)+'. ':''}${p.text||''}`);break}
+    case'seen':markSeen();break;
+    case'jfilter':JFILTER=v;renderJournal();break;
+    case'share':S.share=v;save();update();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
+    case'famlink':copyFamilyLink();break;
     case'route':setRoute(v);break;
     case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
   }});
@@ -339,6 +355,107 @@ document.getElementById('zvan').onclick=()=>{FOLLOW=true;focusVan();renderMapBit
 document.getElementById('zfit').onclick=()=>{FOLLOW=false;fit(0,total());renderMapBits()};
 const focusVan=()=>{const m=S.mile[S.route];fit(Math.max(0,m-40),Math.min(total(),m+(REC&&REC.reach||400)+60))};
 setInterval(()=>{if(!mode&&$('sheet').hidden)update()},60e3);
+
+// ---------- journal: statuses, mood, notes, photos, messages, cheers, milestones ----------
+const STATUSES=[['road','On the road','var(--blue)'],['fuel','Gas / food','var(--orange)'],['rest','Resting','#5ac8fa'],['night','Done for the night','var(--purple)'],['wx','Weather hold','var(--red)'],['ok','All good','var(--green)']];
+const STX=Object.fromEntries(STATUSES.map(s=>[s[0],s]));
+const MOODS=['😫','🙁','😐','🙂','😄'],ENERGY=[['3','Fresh'],['2','OK'],['1','Tired']];
+const CHEERS=['❤️','👏','☕','🚐','🙌'];
+const STN={CA:'California',NV:'Nevada',UT:'Utah',WY:'Wyoming',NE:'Nebraska',IA:'Iowa',SD:'South Dakota',AZ:'Arizona',NM:'New Mexico',TX:'Texas',OK:'Oklahoma',KS:'Kansas',MO:'Missouri'};
+let POSTS=LS.get(TRIP_ID+':posts',[]),pBusy=false,JFILTER='all',PQ=LS.get(TRIP_ID+':pq',[]);
+const myName=()=>((S.names||{})[ROLE]||(ROLE==='driver'?'Driver':'Co-pilot'));
+const roleName=r=>r==='family'?'Family':((S.names||{})[r]||(r==='driver'?'Driver':'Co-pilot'));
+async function pullPosts(){if(!KEY||pBusy)return;pBusy=true;try{POSTS=await (await api('posts')).json();LS.set(TRIP_ID+':posts',POSTS.slice(0,300));renderPostsUI()}catch(e){}finally{pBusy=false}}
+setInterval(()=>{if(KEY&&document.visibilityState==='visible'){pullPosts();flushPQ()}},20e3);
+async function addPost(p,quiet){const m=S.mile[S.route],pt=ptAt(m),g=S.gps&&Date.now()-S.gps.t<30*60e3?S.gps:null;
+  const post={t:Date.now(),who:myName(),role:ROLE||'copilot',mile:Math.round(m*10)/10,lat:g?g.lat:pt[1],lon:g?g.lon:pt[0],...p};
+  if(!post.photo){POSTS.unshift({...post,id:'local'+post.t,pending:true});renderPostsUI()}
+  try{const r=await (await api('posts',{method:'POST',body:JSON.stringify(post)})).json();if(!quiet&&p.kind!=='milestone')toast(post.kind==='msg'?'Message sent.':post.kind==='photo'?'Photo posted.':'Posted.');pullPosts();return r}
+  catch(e){if(e.message==='auth')return;if(post.photo){toast(e.detail||'Couldn\'t upload the photo. Try again with a connection.');throw e}PQ.push(post);LS.set(TRIP_ID+':pq',PQ);if(!quiet)toast('No signal. It will post when you\'re back online.')}}
+async function flushPQ(){if(!PQ.length||!KEY)return;const q=PQ.slice();PQ=[];LS.set(TRIP_ID+':pq',PQ);for(const p of q){try{await api('posts',{method:'POST',body:JSON.stringify(p)})}catch(e){PQ.push(p)}}LS.set(TRIP_ID+':pq',PQ);pullPosts()}
+window.addEventListener('online',()=>flushPQ());
+const IMG={};
+async function photoURL(id,thumb){const k=id+(thumb?'t':'f');if(IMG[k])return IMG[k];const r=await fetch(`api/photo?trip=${encodeURIComponent(TRIP_ID)}&id=${id}${thumb?'&s=thumb':''}`,{headers:{authorization:'Bearer '+KEY}});if(!r.ok)throw new Error('photo');return IMG[k]=URL.createObjectURL(await r.blob())}
+function fillPhotos(root){for(const im of (root||document).querySelectorAll('img[data-photo]')){if(im.src)continue;photoURL(+im.dataset.photo,im.dataset.size!=='full').then(u=>{im.src=u}).catch(()=>{})}}
+async function shrink(file,max,q){const bmp=await createImageBitmap(file,{imageOrientation:'from-image'}).catch(()=>null);let w,h,src;
+  if(bmp){w=bmp.width;h=bmp.height;src=bmp}else{src=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)});w=src.naturalWidth;h=src.naturalHeight}
+  const k=Math.min(1,max/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  for(let qq=q;qq>.35;qq-=.1){const d=c.toDataURL('image/jpeg',qq);if(d.length*.75<(max>800?700e3:60e3))return d}return c.toDataURL('image/jpeg',.35)}
+
+// --- unread messages and cheers for this phone
+const lastSeen=()=>((S.seen||{})[ROLE]||0);
+const unreadMsgs=()=>POSTS.filter(p=>p.kind==='msg'&&p.role!==ROLE&&p.t>lastSeen()&&!p.pending);
+const unreadCheers=()=>ROLE==='driver'?POSTS.filter(p=>p.kind==='cheer'&&p.t>lastSeen()):[];
+function markSeen(){S.seen={...(S.seen||{}),[ROLE]:Date.now()};save();update()}
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1;speechSynthesis.speak(u)}catch(e){toast('Read-aloud isn\'t available here.')}}
+function bannerHTML(){const m=unreadMsgs(),c=unreadCheers();if(!m.length&&!c.length)return'';const moving=S.gps&&S.gps.spd>8&&Date.now()-S.gps.t<5*60e3&&ROLE==='driver';
+  const last=m[0];return`<div class="card banner">${last?`<div class="lbl">Message from ${esc(roleName(last.role))} · ${ago(last.t)}</div><p class="msgbig">${moving?'New message: read it when you\'re stopped, or tap Read aloud.':esc(last.text)}</p>`:''}
+  ${c.length?`<p class="cheers">${c.slice(0,6).map(x=>esc(x.emoji||'❤️')).join(' ')} ${c.length} new cheer${c.length>1?'s':''} from ${esc([...new Set(c.map(x=>x.who||'Family'))].slice(0,3).join(', '))}</p>`:''}
+  <div class="btns">${last?`<button class="btn" data-act="speak" data-arg="${last.id}">Read aloud</button><button class="btn" data-act="compose" data-arg="msg">Reply</button>`:'<button class="btn" data-go="jr">See them</button>'}<button class="btn fill" data-act="seen">Got it</button></div></div>`}
+
+// --- driver status + mood card
+function statusCard(){const st=S.status||{},md=S.mood||{};return`<div class="sec">How's it going?</div><div class="card">
+  <div class="stgrid">${STATUSES.map(([k,l,c])=>`<button class="stbtn${st.k===k?' on':''}" data-act="status" data-arg="${k}" style="--c:${c}">${l}</button>`).join('')}</div>
+  <div class="moods">${MOODS.map((e,i)=>`<button class="mood${md.v===i+1?' on':''}" data-act="mood" data-arg="${i+1}" aria-label="Mood ${i+1} of 5">${e}</button>`).join('')}</div>
+  <div style="margin-top:10px">${segc('energy',ENERGY,String(md.e||''))}</div>
+  <div class="btns"><button class="btn" data-act="compose" data-arg="note">Write a note</button><button class="btn" data-act="compose" data-arg="photo">Add a photo</button></div></div>`}
+function driverLine(){const st=S.status,md=S.mood;if(!st&&!md)return'';const parts=[];if(st&&STX[st.k])parts.push(`${STX[st.k][1]} · ${ago(st.t)}`);if(md&&md.v)parts.push(MOODS[md.v-1]);if(md&&md.e)parts.push(`energy ${ENERGY.find(x=>+x[0]===md.e)[1].toLowerCase()}`);
+  return`<p class="dline${md&&md.e===1?' tired':''}">${esc(roleName('driver'))}: ${esc(parts.join(' · '))}${md&&md.e===1&&Date.now()-md.t<3*H?' · <b>consider an earlier stop</b>':''}</p>`}
+
+// --- journal tab
+function postHTML(p){const tz=townBefore(p.mile||S.mile[S.route])[6],where=p.mile!=null?` · near ${esc(townNear(p.mile)[0])}`:'',time=`${fT(p.t,tz)}${where}`,who=esc(p.who||roleName(p.role));
+  const k=p.kind;let body='';
+  if(k==='status'){const s=STX[p.text]||['',p.text,'var(--blue)'];body=`<div class="pi"><span class="dot" style="background:${s[2]}"></span><span><b>${esc(s[1])}</b><small>${who} · ${time}</small></span></div>`}
+  else if(k==='mood')body=`<div class="pi"><span class="emo">${MOODS[(p.mood||3)-1]}</span><span><b>${who} feels ${['rough','meh','okay','good','great'][(p.mood||3)-1]}${p.energy?` · energy ${ENERGY.find(x=>+x[0]===p.energy)[1].toLowerCase()}`:''}</b><small>${time}</small></span></div>`;
+  else if(k==='milestone')body=`<div class="pi"><span class="emo">🏁</span><span><b>${esc(p.text)}</b><small>${time}</small></span></div>`;
+  else if(k==='cheer')body=`<div class="pi"><span class="emo">${esc(p.emoji||'❤️')}</span><span><b>${who}${p.text?`: ${esc(p.text)}`:' sent a cheer'}</b><small>${fT(p.t,tz)}</small></span></div>`;
+  else if(k==='msg')body=`<div class="bub ${p.role===ROLE?'me':''}"><small>${who} · ${fT(p.t,tz)} · only you two</small>${esc(p.text)}</div>`;
+  else body=`${p.photo?`<img data-photo="${p.photo}" data-size="thumb" alt="Photo from ${who}" class="ph">`:''}${p.text?`<p class="nt">${esc(p.text)}</p>`:''}<small class="pm">${who} · ${time}</small>`;
+  return`<button class="post k-${k}${p.pending?' pend':''}" data-act="post" data-arg="${p.id}">${body}</button>`}
+function renderJournal(){const L=POSTS.filter(p=>JFILTER==='all'||(JFILTER==='msg'?p.kind==='msg':p.kind==='photo'||p.kind==='note'));let html='',day='';
+  for(const p of L){const tz=townBefore(p.mile||S.mile[S.route])[6],d=fD(p.t,tz);if(d!==day){day=d;html+=`<div class="sec">${d===fD(Date.now(),tz)?'Today':d}</div>`}html+=postHTML(p)}
+  $('v-jr').innerHTML=`<header class="lt row0"><h1>Journal</h1><button class="fab plus" data-act="compose" data-arg="note" aria-label="New post"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
+  <div style="margin:6px 0 4px">${segc('jfilter',[['all','Everything'],['notes','Notes & photos'],['msg','Messages']],JFILTER)}</div>
+  ${html||`<div class="card empty"><p>Nothing yet. ${ROLE==='driver'?'Tap a status on the Drive screen, or add a note or photo.':'Statuses, notes, photos and cheers show up here as they come in.'}</p></div>`}`;fillPhotos($('v-jr'))}
+function renderPostsUI(){renderJournal();renderHome();const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}
+
+// --- compose sheet
+let CK='note',PHOTO=null;
+function sheetCompose(kind){CK=kind||'note';PHOTO=null;const draw=()=>{const isMsg=CK==='msg';$('shT').textContent=isMsg?`Message ${ROLE==='driver'?roleName('copilot'):roleName('driver')}`:CK==='photo'?'Add a photo':'Write a note';
+  $('shB').innerHTML=`${segc('ck',[['note','Note'],['photo','Photo'],['msg','Message']],CK)}
+  ${CK==='photo'?`<label class="pick"><input type="file" accept="image/*" id="phIn" hidden><span id="phPrev">${PHOTO?`<img src="${PHOTO.full}" alt="Selected photo">`:'Choose or take a photo'}</span></label>`:''}
+  <textarea class="field area" id="ctext" maxlength="2000" placeholder="${isMsg?'Only the two of you can see messages':CK==='photo'?'Add a caption (optional)':'What\'s happening? Family can see notes.'}"></textarea>
+  ${isMsg?`<div class="chips">${(ROLE==='driver'?['All good','Stopping for gas','Taking a break','Done for tonight','Call me when you can']:['Storm ahead — stay put tonight','How are you feeling?','Take a break soon','Call me when you can','Drive safe'])
+    .map(t=>`<button class="chip" data-act="quick" data-arg="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+  <button class="btn fill big" data-act="send" style="width:100%;margin-top:12px">${isMsg?'Send':'Post'}</button><p class="foot">${isMsg?'Messages stay between driver and co-pilot.':'Shows on the family page with an approximate place.'}</p>`};
+  openSheet('',' ');draw();SH=null;sheetCompose.draw=draw}
+document.addEventListener('change',async e=>{if(e.target.id!=='phIn'||!e.target.files[0])return;const f=e.target.files[0];$('phPrev').textContent='Preparing…';
+  try{const keep=$('ctext').value;PHOTO={full:await shrink(f,1600,.8),thumb:await shrink(f,480,.7)};sheetCompose.draw();$('ctext').value=keep}catch(err){$('phPrev').textContent='Couldn\'t read that photo. Try another.'}});
+async function sendCompose(){const text=$('ctext').value.trim();
+  if(CK==='photo'&&!PHOTO)return toast('Choose a photo first.');if(CK!=='photo'&&!text)return toast('Write something first.');
+  const btn=document.querySelector('#shB [data-act=send]');btn.disabled=true;btn.textContent='Sending…';
+  try{await addPost({kind:CK,text,photo:CK==='photo'?PHOTO:undefined});closeSheet()}catch(e){btn.disabled=false;btn.textContent='Try again'}}
+function sheetPost(id){const p=POSTS.find(x=>String(x.id)===String(id));if(!p)return;const tz=townBefore(p.mile||S.mile[S.route])[6];
+  openSheet(p.kind==='msg'?'Message':p.kind==='photo'?'Photo':p.kind==='cheer'?'Cheer':p.kind==='milestone'?'Milestone':'Journal entry',
+  `${p.photo?`<img data-photo="${p.photo}" data-size="full" class="phfull" alt="Photo">`:''}<div class="card" style="margin-top:8px">${postHTML(p).replace(/^<button[^>]*>|<\/button>$/g,'')}</div>
+  <div class="group" style="margin-top:12px">${row({title:'When',val:`${fD(p.t,tz)}, ${fT(p.t,tz)}`,chev:false})}${p.mile!=null?row({title:'Where',val:`Mile ${num(p.mile)} · near ${esc(townNear(p.mile)[0])}`,chev:false}):''}</div>
+  ${p.text&&p.kind!=='status'?`<div class="btns"><button class="btn" data-act="speak" data-arg="${p.id}">Read aloud</button></div>`:''}
+  ${String(p.id).startsWith('local')?'':`<div class="group" style="margin-top:12px"><button class="row" data-act="postdel" data-arg="${p.id}"><span class="rt red">Delete</span></button></div>`}`);fillPhotos($('shB'))}
+
+// --- milestones (deduped on the server by key, so both phones can report them)
+function milestones(prev,next){if(next-prev<=0||next-prev>400)return;const r=R(),k=S.route,out=[];
+  const s0=townBefore(prev)[1],s1=townBefore(next)[1];if(s0!==s1)out.push([`state:${k}:${s1}`,`Crossed into ${STN[s1]||s1}`]);
+  const half=total()/2;if(prev<half&&next>=half)out.push([`half:${k}`,'Halfway there']);
+  for(const s of r.spots)if(s[1]>prev&&s[1]<=next&&s[4]>=6000)out.push([`spot:${k}:${s[0]}`,`Over ${s[0]}, ${num(s[4])} ft`]);
+  if(prev<total()-3&&next>=total()-3)out.push([`arrive:${k}`,`Made it to ${r.towns[r.towns.length-1][0]}`]);
+  for(const[mkey,text]of out)addPost({kind:'milestone',text,mkey},true)}
+
+// --- what the family page reads from the shared state
+function updatePub(){if(!REC||!REC.out[0])return;const p=plan(S.dayH||8),n=p.days.length,A=alertsAhead();
+  const pub={tonight:REC.out[0].t[0],arrive:n?dayDate(n-1):'',wx:A.length?`${A[0].ev} ${townNear(A[0].m0)===townNear(A[0].m1)?'near '+townNear(A[0].m0)[0]:`${townNear(A[0].m0)[0]} → ${townNear(A[0].m1)[0]}`}`:''};
+  if(!same(pub,S.pub||{})){S.pub=pub;save()}}
+async function copyFamilyLink(){try{const k=(await (await api('familykey')).json()).key;if(!k)return toast('Add a FAMILY_KEY secret in Cloudflare first (Settings → Variables and Secrets).');
+  const u=`${location.origin}/family/#key=${encodeURIComponent(k)}`;try{await navigator.clipboard.writeText(u);toast('Family link copied.')}catch(e){toast(u)}}catch(e){if(e.message!=='auth')toast('Couldn\'t get the family link right now.')}}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');
@@ -364,19 +481,19 @@ function merge(a,p){const o={...a};for(const k in p)o[k]=isObj(o[k])&&isObj(p[k]
 const persist=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}LS.set(TRIP_ID+':sync',SY)};
 function syncStat(){stat(!KEY?'Signed out.':online?`Live · synced ${fT(Date.now(),townBefore(S.mile[S.route])[6])}. Changes show up on every phone with this trip open.`:'Offline. Changes are saved here and will sync when the connection is back.')}
 function save(){S.at=Date.now();persist();clearTimeout(tm);tm=setTimeout(push,400)}
-async function push(){if(!KEY)return;if(busy){again=true;return}const p=diff(SY.base,S);if(!Object.keys(p).length)return;busy=true;
+async function push(){if(!KEY)return;if(busy||SY.base==null){again=true;return}const p=diff(SY.base,S);if(!Object.keys(p).length)return;busy=true;
   try{const d=await (await api('state',{method:'POST',body:JSON.stringify({patch:p})})).json();SY={at:d.at,base:d.json};online=true}catch(e){online=false}
   finally{busy=false;persist();syncStat();if(again){again=false;push()}}}
 let deferred=false;
 async function pull(){if(!KEY||busy)return;
   try{const r=await api(`state?since=${SY.at||0}`);online=true;if(r.status===204){syncStat();return}const d=await r.json();
     if(!d.json){SY={at:0,base:{}};push();return}
-    const local=diff(SY.base,S);SY={at:d.at,base:d.json};const nx=fix(merge(d.json,local));
-    if(!same(nx,S)){if(mode||document.activeElement&&document.activeElement.matches('input')){deferred=true;SY.at=0}else{const old=S.route;S=nx;rkey='';if(S.route!==old){base();focusVan()}else{drawAlts()}update(true)}}
-    persist();if(Object.keys(local).length)push()}catch(e){if(e.message!=='auth')online=false}
+    const local=SY.base==null?{}:diff(SY.base,S),prevSY=SY;SY={at:d.at,base:d.json};const nx=fix(merge(d.json,local));
+    if(!same(nx,S)){if(mode||document.activeElement&&document.activeElement.matches('input')){deferred=true;SY={...prevSY,at:0};return}else{const old=S.route;S=nx;rkey='';if(S.route!==old){base();focusVan()}else{drawAlts()}update(true)}}
+    persist();if(Object.keys(local).length||again){again=false;push()}}catch(e){if(e.message!=='auth')online=false}
   syncStat()}
 let pollT=null;
-function startSync(){clearInterval(pollT);pull();flushQ();pullTrail();pollT=setInterval(()=>{if(document.visibilityState==='visible'){pull();flushQ()}},10e3)}
+function startSync(){clearInterval(pollT);pull();flushQ();pullTrail();pullPosts();flushPQ();pollT=setInterval(()=>{if(document.visibilityState==='visible'){pull();flushQ()}},10e3)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&KEY){pull();flushQ();pullTrail();if(LIVE)wake()}});
 window.addEventListener('online',()=>{if(KEY){pull();flushQ()}});
 setInterval(()=>{if(deferred&&!mode){deferred=false;pull()}},2e3);
@@ -401,7 +518,7 @@ function onFix(pos,force){const c=pos.coords,t=pos.timestamp||Date.now(),lat=c.l
   const cur=(()=>{const[x,y]=P([lon,lat]),mi=snap(x,y);return{k:S.route,mi,off:hv(lon,lat,...ptAt(mi))}})();
   let use=cur,note='';if(cur.off>20){const nr=nearestRoute(lon,lat);if(nr.k!==S.route&&nr.off<8){use=nr;note=` Switched to ${DATA[nr.k].name}.`}}
   if(use.k!==S.route){S.route=use.k;S.alt=-1;rkey='';base()}
-  S.mile[S.route]=Math.max(0,Math.min(total(),use.mi));S.posAt=t;S.gps={t,lat,lon,acc:Math.round(c.accuracy||0),spd:spd==null?null:Math.round(spd),live:LIVE};
+  {const prev=S.mile[S.route],nx=Math.max(0,Math.min(total(),use.mi));S.mile[S.route]=nx;if(use.k===cur.k)milestones(prev,nx)}S.posAt=t;S.gps={t,lat,lon,acc:Math.round(c.accuracy||0),spd:spd==null?null:Math.round(spd),live:LIVE};
   if(spd!=null)S.drv=spd>4;
   const moved=lastSent?hv(lon,lat,lastSent.lon,lastSent.lat):1e9;
   if(force||!lastSent||t-lastSent.t>120e3||moved>1){lastSent={t,lat,lon};sendPos({t,lat,lon,acc:c.accuracy,spd,mile:S.mile[S.route],src:'gps'});save()}else persist();

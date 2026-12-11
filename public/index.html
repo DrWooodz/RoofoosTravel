@@ -62,7 +62,7 @@
   <section class="view" id="v-more" data-tab="more">
     <header class="lt row0"><h1>Settings</h1><button class="done" data-go="home">Done</button></header>
     <div id="moreBody"></div>
-    <div class="group"><button class="row" id="copyLink"><span class="rt blue">Copy sign-in link</span></button><button class="row" id="signOut"><span class="rt red">Sign out on this phone</span></button></div>
+    <div class="group"><button class="row" id="copyLink"><span class="rt"><b class="blue" style="color:var(--blue)">Copy team sign-in link</b><small>Full access for the driver or co-pilot. For family, use Share with family.</small></span></button><button class="row" data-act="diag"><span class="rt"><b>Version</b><small>Tap to copy details for troubleshooting</small></span><span class="rv" id="ver"></span></button><button class="row" id="signOut"><span class="rt red">Sign out on this phone</span></button></div>
     <p class="foot" id="status">Connecting…</p>
     <p class="foot">Distances, town positions and grades are approximate. Hours are time behind the wheel; stops for food, fuel and rest are extra. Weather from the National Weather Service. Always follow posted closures and chain controls.</p>
   </section>
@@ -89,6 +89,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="version.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

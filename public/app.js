@@ -11,8 +11,7 @@ const S511={CA:['Caltrans QuickMap','https://quickmap.dot.ca.gov/'],NV:['NVroads
 const SZ={3:'City · plenty of lodging',2:'Town · several motels',1:'Small · limited services'};
 const K=`roofoos:${TRIP_ID}:state`;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const hm=s=>{const[a,b]=String(s||'0:0').split(':').map(Number);return a*60+(b||0)};
-const dIdx=(t,tz)=>Math.floor((t+tz*H)/D),mOf=(t,tz)=>(((t+tz*H)%D)+D)%D/60e3,at=(d,m,tz)=>d*D+m*60e3-tz*H,L=(t,tz)=>new Date(t+tz*H);
+const dIdx=(t,tz)=>Math.floor((t+tz*H)/D),L=(t,tz)=>new Date(t+tz*H);
 const fT=(t,tz)=>{const d=L(t,tz);let h=d.getUTCHours();const ap=h<12?'am':'pm';h=h%12||12;return `${h}:${String(d.getUTCMinutes()).padStart(2,'0')} ${ap} ${TZ[tz]}`};
 const fD=(t,tz)=>{const d=L(t,tz);return `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}`};
 const fDur=m=>{m=Math.max(0,Math.round(m));return m<60?`${m} min`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
@@ -31,7 +30,7 @@ function ptAt(m){const r=R(),c=r.cum;let i=1;while(i<c.length-1&&c[i]<m)i++;cons
 const townBefore=m=>{const ts=R().towns;let b=ts[0];for(const t of ts)if(t[2]<=m+0.5)b=t;return b};
 const townNear=m=>R().towns.reduce((b,t)=>Math.abs(t[2]-m)<Math.abs(b[2]-m)?t:b);
 // drive math: minutes of driving that fit in a budget incl. breaks, and the reverse
-const withBreaks=d=>d,driveFit=b=>b;
+const driveFit=b=>b;
 const miToMin=mi=>mi/S.speed*60;
 
 const isHigh=(a,b)=>R().hz.filter(h=>h[0]<b&&h[1]>a&&(h[2]==2||h[3]==2));
@@ -208,12 +207,12 @@ function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',p
       <div style="margin-top:10px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div></div>
     <div class="sec">Or tap where you are</div><div class="chips">${chips}</div>
     ${statusCard()}
-    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('copilot'))}`,act:'compose',arg:'msg'})}</div>`;return}
+    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('copilot'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`;return}
   $('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>${driverLine()}
       <div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div><div class="progl"><span>${num(I.m)} mi driven</span><span>${num(I.left)} mi · ${fDur(miToMin(I.left))} to go</span></div>
       <div class="btns"><button class="btn" data-go="map">Map</button><button class="btn" data-act="setloc">Set location</button></div></div>
-    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('driver'))}`,act:'compose',arg:'msg'})}</div>`}
+    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('driver'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`}
 function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
   const n=placesList().length;$('mbottom').innerHTML=`${ROLE==='driver'?'<button class="pill fill" data-act="gpsNow">Update location</button>':'<button class="pill" data-act="setloc">Set location</button>'}${S.show.poi&&n?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
   $('zvan').classList.toggle('on',FOLLOW)}
@@ -248,7 +247,7 @@ function renderMore(){if(document.activeElement&&document.activeElement.closest(
     <div class="row"><span class="rt"><b>Used by</b></span><div style="width:190px">${segc('role',[['driver','Driver'],['copilot','Co-pilot']],ROLE)}</div></div>
     <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div></div>
   <div class="sec">Names</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
-  <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row" data-act="famlink"><span class="rt blue">Copy family link</span></button></div>
+  <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row chev" data-act="sharefam"><span class="rt blue">Share with family…</span></button></div>
   <p class="foot">Family can see statuses, notes, photos, milestones and cheers, never your messages to each other. The driver decides how precise the location is.</p>
   <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r])=>`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`).join('')}</div>
   <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
@@ -278,7 +277,7 @@ function sheetHaz(){const m=S.mile[S.route],best=REC.out[0],to=best?best.t[2]:m+
 function sheetAlert(id){const a=alertsAhead().find(x=>x.id===id);if(!a)return;const tz=townBefore(S.mile[S.route])[6],f=townNear(a.m0),t=townNear(a.m1);
   openSheet(a.ev,`<div class="group">${row({title:'Where',val:f===t?esc(f[0]):`${esc(f[0])} → ${esc(t[0])}`,chev:false})}${row({title:'Starts',val:a.m0-S.mile[S.route]<5?'Here now':`in ${num(a.m0-S.mile[S.route])} mi`,chev:false})}${a.ends?row({title:'Until',val:`${fD(Date.parse(a.ends),tz)}, ${fT(Date.parse(a.ends),tz)}`,chev:false}):''}${row({title:'Severity',val:esc(a.sev||'—'),chev:false})}</div>
   ${a.hl?`<p><b>${esc(a.hl)}</b></p>`:''}<p class="pre">${esc(String(a.desc||'').slice(0,1600))}</p>${a.ins?`<p class="pre"><b>What to do</b>\n${esc(String(a.ins).slice(0,700))}</p>`:''}`)}
-function sheetAlt(i){const a=ALTS[+i];if(!a)return;const m=S.mile[S.route],dmi=a.mi-a.main,dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;const lv=(x,l)=>a.risk[x]?`<span class="tag ${a.risk[x]==2?'red':'orange'}">${a.risk[x]==2?'High':'Some'} ${l}</span> `:'';
+function sheetAlt(i){const a=ALTS[+i];if(!a)return;const m=S.mile[S.route],dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;const lv=(x,l)=>a.risk[x]?`<span class="tag ${a.risk[x]==2?'red':'orange'}">${a.risk[x]==2?'High':'Some'} ${l}</span> `:'';
   openSheet(a.n,`<p>${lv(0,'grade')}${lv(1,'wind')}${lv(2,'snow')}</p><div class="group">${row({title:'Splits off',val:esc(townNear(a.m0)[0]),chev:false})}${row({title:'Rejoins',val:esc(townNear(a.m1)[0]),chev:false})}${row({title:'Turn-off',val:a.m0>m?`in ${num(a.m0-m)} mi`:'passed',chev:false})}${row({title:'Distance',val:`${num(a.mi)} mi vs ${num(a.main)}`,chev:false})}${row({title:'Time',val:Math.abs(dt)<20?'About the same':`${dt<0?'Saves':'Adds'} ${fDur(Math.abs(dt))}`,chev:false})}</div>
   <p>${esc(a.note)}</p><div class="btns"><button class="btn fill" data-act="altmap" data-arg="${i}">${S.alt===+i?'Hide on map':'Show on map'}</button></div>`)}
 function sheetDay(i){i=+i;const d=plan(S.dayH||8).days[i];if(!d)return;const q=encodeURIComponent(`${d.to[0]}, ${d.to[1]}`);
@@ -346,8 +345,8 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'speak':{const p=POSTS.find(x=>String(x.id)===String(v));if(p)speak(`${p.kind==='msg'?'Message from '+roleName(p.role)+'. ':''}${p.text||''}`);break}
     case'seen':markSeen();break;
     case'jfilter':JFILTER=v;renderJournal();break;
-    case'share':S.share=v;save();update();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
-    case'famlink':copyFamilyLink();break;
+    case'share':S.share=v;save();update();refreshSheet();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
+    case'sharefam':sheetShare();break;case'famcopy':famCopy();break;case'famshare':famShare();break;case'diag':copyDiag();break;
     case'help':sheetHelp();break;
     case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
     case'route':setRoute(v);break;
@@ -362,7 +361,6 @@ setInterval(()=>{if(!mode&&$('sheet').hidden)update()},60e3);
 const STATUSES=[['road','On the road','var(--blue)'],['fuel','Gas / food','var(--orange)'],['rest','Resting','#5ac8fa'],['night','Done for the night','var(--purple)'],['wx','Weather hold','var(--red)'],['ok','All good','var(--green)']];
 const STX=Object.fromEntries(STATUSES.map(s=>[s[0],s]));
 const MOODS=['😫','🙁','😐','🙂','😄'],ENERGY=[['3','Fresh'],['2','OK'],['1','Tired']];
-const CHEERS=['❤️','👏','☕','🚐','🙌'];
 const STN={CA:'California',NV:'Nevada',UT:'Utah',WY:'Wyoming',NE:'Nebraska',IA:'Iowa',SD:'South Dakota',AZ:'Arizona',NM:'New Mexico',TX:'Texas',OK:'Oklahoma',KS:'Kansas',MO:'Missouri'};
 let POSTS=LS.get(TRIP_ID+':posts',[]),pBusy=false,JFILTER='all',PQ=LS.get(TRIP_ID+':pq',[]);
 const myName=()=>((S.names||{})[ROLE]||(ROLE==='driver'?'Driver':'Co-pilot'));
@@ -457,8 +455,6 @@ function milestones(prev,next){if(next-prev<=0||next-prev>400)return;const r=R()
 function updatePub(){if(!REC||!REC.out[0])return;const p=plan(S.dayH||8),n=p.days.length,A=alertsAhead();
   const pub={tonight:REC.out[0].t[0],arrive:n?dayDate(n-1):'',wx:A.length?`${A[0].ev} ${townNear(A[0].m0)===townNear(A[0].m1)?'near '+townNear(A[0].m0)[0]:`${townNear(A[0].m0)[0]} → ${townNear(A[0].m1)[0]}`}`:''};
   if(!same(pub,S.pub||{})){S.pub=pub;save()}}
-async function copyFamilyLink(){try{const k=(await (await api('familykey')).json()).key;if(!k)return toast('Add a FAMILY_KEY secret in Cloudflare first (Settings → Variables and Secrets).');
-  const u=`${location.origin}/family/#key=${encodeURIComponent(k)}`;try{await navigator.clipboard.writeText(u);toast('Family link copied.')}catch(e){toast(u)}}catch(e){if(e.message!=='auth')toast('Couldn\'t get the family link right now.')}}
 
 // ---------- expenses: private journal entries with an amount ----------
 const XCAT=[['gas','Gas','⛽'],['food','Food','🍔'],['lodging','Lodging','🛏️'],['other','Other','🧾']],XC=Object.fromEntries(XCAT.map(c=>[c[0],c]));
@@ -494,17 +490,35 @@ const HELP={
   ['bed','var(--orange)','Where to stop tonight','Plan › Today: set the hours you have left and get the best town, with the forecast.','plan'],
   ['warn','var(--red)','Weather and hazards','The Weather badge counts alerts ahead. Next hazard is on your Drive screen.','wx'],
   ['day','#5ac8fa','Notes, photos, messages','Family sees notes and photos. Messages go only to your co-pilot.','jr'],
-  ['road','#636366','What family sees','The nearest town by default. Change it in Settings › Family page.','more']],
+  ['road','#636366','Share with family','Drive › Share with family gives you one link to send. You choose how exact the location is.','home']],
  copilot:[
   ['pin','var(--blue)','Where she is','The dot on Overview: green is live or recent, grey older, orange stale.','home'],
   ['route','var(--green)','Move the van yourself','Map › Set location, tap a town, or drag the van on the map.','map'],
   ['bed','var(--orange)','Plan her stops','Plan › Today for tonight, Whole trip for hours a day, arrival and alternates.','plan'],
   ['warn','var(--red)','Weather ahead','Alerts on the next 600 miles and forecasts where she\'ll stop.','wx'],
   ['day','var(--purple)','Messages and journal','Her statuses, mood, photos and spending. Message her from Overview.','jr'],
-  ['road','#636366','Share with family','Settings › Copy family link. One link for everyone.','more']]};
+  ['road','#636366','Share with family','Overview › Share with family: one link for everyone, view-only.','home']]};
 function sheetHelp(){const L=HELP[ROLE==='driver'?'driver':'copilot'];
   openSheet(ROLE==='driver'?'What you can do':'How it works',`<div class="group">${L.map(([ic,c,t,d,go])=>row({icon:icn(ic,c),title:t,sub:d,go})).join('')}</div>
   <p class="foot">${ROLE==='driver'?'No signal? Check-ins, statuses and notes are saved and sent when you\'re back online. Add the app to your Home Screen from Safari\'s Share menu so it opens like an app.':'Everything you change here shows up on her phone within about 10 seconds.'}</p>`);LS.set('helpSeen',true)}
+
+// ---------- share with family ----------
+let FAMKEY=null;
+async function famLink(){if(FAMKEY==null){try{FAMKEY=(await (await api('familykey')).json()).key||''}catch(e){return null}}return FAMKEY?`${location.origin}/family/${TRIP_ID!==IDX.default?`?trip=${TRIP_ID}`:''}#key=${encodeURIComponent(FAMKEY)}`:''}
+const SHARE_TXT={town:'the nearest town, not the exact spot',exact:'the exact position and trail',delayed:'where the van was about 45 minutes ago',hidden:'no location (paused)'};
+async function sheetShare(){const draw=async()=>{const u=await famLink();$('shT').textContent='Share with family';
+  $('shB').innerHTML=u==null?'<p>Couldn\'t reach the server. Try again with a connection.</p>':!u?'<p>The family page is off. In Cloudflare, add a Runtime secret named <b>FAMILY_KEY</b> (the family\'s passphrase), then come back here.</p>':
+  `<p style="margin-top:0">One link for the whole family. Opening it signs them in to a view-only page with notes, photos, milestones and cheers.</p>
+  <input class="field" id="famUrl" readonly value="${esc(u)}" aria-label="Family link" style="font-size:14px">
+  <div class="btns"><button class="btn fill" data-act="famcopy">Copy link</button>${navigator.share?'<button class="btn" data-act="famshare">Share…</button>':''}</div>
+  <div class="sec">Location family sees</div>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}
+  <p class="foot">Right now: ${SHARE_TXT[S.share||'town']}. Messages and expenses are never shared.</p>`};openSheet('Share with family','<p>Loading…</p>',draw);draw()}
+async function famCopy(){const u=$('famUrl')&&$('famUrl').value;if(!u)return;try{await navigator.clipboard.writeText(u);toast('Family link copied.')}catch(e){$('famUrl').select();toast('Select the link and copy it.')}}
+async function famShare(){const u=$('famUrl')&&$('famUrl').value;if(!u)return;try{await navigator.share({title:`${TRIP.title} road trip`,text:`Follow the trip${(S.names||{}).driver?` with ${S.names.driver}`:''}:`,url:u})}catch(e){}}
+// ---------- version + troubleshooting ----------
+const VERSION=self.APP_VERSION||'dev';
+async function copyDiag(){const d=[`Roofoos Travel ${VERSION}`,`trip ${TRIP_ID} · route ${S.route} · mile ${Math.round(S.mile[S.route])}`,`role ${ROLE||'none'} · live GPS ${LIVE?'on':'off'} · ${navigator.onLine?'online':'offline'}`,`last sync ${SY.at?new Date(SY.at).toISOString():'never'} · queued ${Q.length} positions, ${PQ.length} posts`,`GPS ${S.gps?ago(S.gps.t)+' ±'+S.gps.acc+' m':'none'}`,navigator.userAgent].join('\n');
+  try{await navigator.clipboard.writeText(d);toast('Version details copied. Paste them wherever you report the problem.')}catch(e){openSheet('Version details',`<p class="pre">${esc(d)}</p>`)}}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');
@@ -625,7 +639,10 @@ header();base();fit(0,total());update(true);focusVan();
 if(LIVE&&navigator.geolocation){LIVE=false;startGps()}
 fetch('data/roads.json').then(r=>r.ok?r.json():null).then(j=>{if(j){RD=j;LBL=j.l.sort((a,b)=>b[4]-a[4]);buildGraph();rkey='';drawRoads();scheduleReach()}}).catch(()=>{});
 fetch('data/states.json').then(r=>r.ok?r.json():null).then(j=>{if(j){states=j;base();apply()}}).catch(()=>{});
-showTab(TAB);if(KEY){startSync();askRole()}else showLock();
+$('ver').textContent=VERSION;showTab(TAB);if(KEY){startSync();askRole()}else showLock();
 syncStat();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Offline cache. When a new version finishes installing, reload once so nobody has to open the app twice.
+if('serviceWorker' in navigator&&location.protocol==='https:'){const had=!!navigator.serviceWorker.controller;let done=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done&&!(document.activeElement&&document.activeElement.matches('input,textarea'))){done=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js').then(r=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{})}
 })();

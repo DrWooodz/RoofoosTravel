@@ -14,6 +14,8 @@ ALTS=[
 ('north','US‑30 Lincoln Highway to Missouri Valley',['30','80','29'],[(-99.0817,40.6993),(-98.342,40.925),(-97.368,41.429),(-96.498,41.433),(-95.8875,41.5564)],'Two- and four-lane parallel to I‑80 through Grand Island, Columbus and Fremont. Skips Omaha traffic; good backup if I‑80 is blocked.',[0,1,1]),
 ('north','US‑81 York → Norfolk → Yankton',['81','90','29'],[(-97.592,40.8681),(-97.3684,41.4297),(-97.4553,41.8281),(-97.417,42.0283),(-97.527,42.199),(-97.60,42.36),(-97.50,42.73),(-97.3973,42.8711),(-97.4381,43.3525),(-97.3889,43.7247),(-97.073,43.645),(-96.7311,43.5446)],'Shortcut north across Nebraska that skips Omaha and Sioux City. Mostly four-lane expressway; open to wind and blowing snow.',[0,2,2]),
 ]
+# speed factor: how fast each alternate drives relative to the main route (two-lane roads, towns, canyons)
+SF={'CA‑99':0.95,'US‑54':0.88,'US‑81':0.9,'CA‑70':0.78,'US‑287':0.88,'US‑30':0.85}
 out=[]
 for k,name,allowed,wps,note,risk in ALTS:
     nodes,adj=build(set(allowed));line=[]
@@ -25,5 +27,5 @@ for k,name,allowed,wps,note,risk in ALTS:
 
     d0,m0=proj(L[k],cums[k],line[0]);d1,m1=proj(L[k],cums[k],line[-1])
     main=m1-m0;print(k,name,'alt',round(ln),'main',round(main),'delta',round(ln-main),'join',round(m0),round(m1),round(d0,1),round(d1,1),len(line))
-    out.append({'r':k,'n':name,'note':note,'risk':risk,'m0':round(m0,1),'m1':round(m1,1),'mi':round(ln,1),'main':round(main,1),'line':[[round(x,3),round(y,3)] for x,y in line]})
+    out.append({'r':k,'n':name,'note':note,'risk':risk,'m0':round(m0,1),'m1':round(m1,1),'mi':round(ln,1),'main':round(main,1),'line':[[round(x,3),round(y,3)] for x,y in line],'sf':SF.get(name.split(' ')[0],0.9)})
 json.dump(out,open('alts.json','w'),separators=(',',':'))

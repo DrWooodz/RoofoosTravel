@@ -57,8 +57,8 @@ automatically through Workers Builds.
    value: a passphrase you choose. Everyone on the trip uses it to open the app. Secrets survive redeploys.
    Optionally add a second secret, `FAMILY_KEY`, to turn on the family page. Use **Runtime** variables, not the
    Build section.
-4. Open the `*.workers.dev` address, enter the passphrase, then use **Copy sign-in link** at the bottom of the
-   page and send that link to the driver. Opening it signs her in on her phone.
+4. Open the `*.workers.dev` address, enter the passphrase, then use Settings › **Copy team sign-in link** and send it to
+   the driver. Opening it signs her in on her phone. For family, use **Share with family** on Home instead.
 
 The API file also works as a Cloudflare Pages Function (`functions/api/[[route]].js`) if you'd rather use Pages:
 set the output directory to `public` and add the `DB` binding and `TRIP_KEY` secret in the Pages project settings.
@@ -71,6 +71,28 @@ set the output directory to `public` and add the `DB` binding and `TRIP_KEY` sec
 - **Live GPS** keeps the screen on while the app is open, so it suits a mounted phone. iOS doesn't let web apps
   track in the background, so when the screen locks or she switches to Maps, updates pause until she comes back.
   Tapping **Update location** at fuel stops works well.
+
+## Files
+
+```
+public/                static app (no build step)
+  index.html app.css   driver / co-pilot app
+  app.js               map, routing, plan, weather, GPS, sync, journal, expenses, UI
+  version.js           APP_VERSION: bump on every release (also names the offline cache)
+  sw.js                offline cache
+  family/              read-only family page
+  trips/               one JSON file per trip (+ index.json)
+  data/                state outlines and the highway network for drive-time rings
+functions/api/[[route]].js   the API (D1); also works as a Cloudflare Pages Function
+src/worker.js          Worker entry: /api/* -> API, everything else -> public/
+tools/                 scripts that built the SF -> Sioux Falls trip file
+```
+
+## Releasing
+
+Change `APP_VERSION` in `public/version.js` with every change you push. Phones pick up the new version the next
+time the app is opened (it reloads itself once). Settings › Version shows the running version; tapping it copies
+details (version, role, sync time, queued items, GPS age, browser) for troubleshooting.
 
 ## Running it locally
 

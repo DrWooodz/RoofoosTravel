@@ -83,7 +83,11 @@ export async function onRequest({ request, env, params }) {
   // ---- family + team
   if (route === 'photo' && M === 'GET') {
     const id = Number(url.searchParams.get('id')), thumb = url.searchParams.get('s') === 'thumb';
-    const r = await env.DB.prepare(`SELECT ${thumb ? 'thumb' : 'full'} AS b FROM photos WHERE trip = ? AND id = ?`).bind(trip, id).first();
+    // Family only gets photos attached to posts they can already see.
+    const q = team
+      ? `SELECT ${thumb ? 'thumb' : 'full'} AS b FROM photos WHERE trip = ? AND id = ?`
+      : `SELECT ${thumb ? 'thumb' : 'full'} AS b FROM photos p WHERE p.trip = ? AND p.id = ? AND EXISTS (SELECT 1 FROM posts WHERE posts.trip = p.trip AND posts.photo = p.id AND posts.private = 0)`;
+    const r = await env.DB.prepare(q).bind(trip, id).first();
     if (!r) return json({ error: 'not found' }, 404);
     const bytes = r.b instanceof ArrayBuffer ? r.b : ArrayBuffer.isView(r.b) ? r.b : new Uint8Array(r.b);
     return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=31536000, immutable' } });

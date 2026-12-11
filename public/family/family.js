@@ -82,7 +82,7 @@ function render(){const names=F.names||{},drv=names.driver||'',W0=where(),end=to
     <input class="field" id="cWho" maxlength="40" placeholder="Your name" value="${esc(LS.get('famname',''))}" autocomplete="name">
     <button class="btn fill big" id="cSend" style="width:100%;margin-top:12px">Send</button></div>
   ${fh||'<p class="foot">Notes, photos and milestones will show up here as the trip goes.</p>'}
-  <p class="foot">Updates every minute. Shared from Roofoos Travel.</p>`;
+  <p class="foot">Updates every minute. Shared from Roofoos Travel ${esc(self.APP_VERSION||'')}.</p>`;
   draw();for(const im of document.querySelectorAll('img[data-photo]'))photo(+im.dataset.photo,true).then(u=>im.src=u).catch(()=>{})}
 
 let showHelp=false;

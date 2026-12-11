@@ -12,6 +12,9 @@
 //   (expenses are posts with kind 'expense', amount, qty = gallons, cat; always private to the team)
 //   POST /api/posts/delete {id}          -> removes a post (and its photo)
 //   GET  /api/familykey                  -> {key} so the app can copy the family link
+//   GET|POST /api/checkin?lat=..&lon=..  -> automatic check-in from an iPhone Shortcut. Takes the passphrase as
+//                                           &key= (Shortcuts can't easily set headers). The server snaps the spot
+//                                           to the route, updates the van, logs the trail and posts milestones.
 // Family (FAMILY_KEY) and team:
 //   GET  /api/family                     -> what the family page shows (location precision set by the driver)
 //   POST /api/cheer {who, text, emoji}   -> a cheer or short message for the driver (rate-limited)
@@ -60,7 +63,8 @@ const POST_COLS = 'id, t, who, role, kind, text, emoji, mood, energy, mile, lat,
 export async function onRequest({ request, env, params }) {
   if (!env.DB) return json({ error: 'the D1 database binding "DB" is missing' }, 500);
   if (!env.TRIP_KEY) return json({ error: 'the TRIP_KEY secret is not set in Cloudflare' }, 500);
-  const auth = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const url0 = new URL(request.url), qkey = (params.route || []).join('/') === 'checkin' ? url0.searchParams.get('key') : null;
+  const auth = qkey || (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const role = sameKey(auth, env.TRIP_KEY) ? 'team' : env.FAMILY_KEY && sameKey(auth, env.FAMILY_KEY) ? 'family' : null;
   if (!role) return json({ error: 'wrong passphrase' }, 401);
 
@@ -79,6 +83,7 @@ export async function onRequest({ request, env, params }) {
   const getState = async () => { const r = await env.DB.prepare('SELECT json, at FROM state WHERE trip = ?').bind(trip).first(); return r ? { json: JSON.parse(r.json), at: r.at } : { json: {}, at: 0 }; };
 
   if (route === 'ping') return json({ ok: true, role });
+  if (route === 'checkin' && team) return checkin({ env, request, url, trip, getState, body });
 
   // ---- family + team
   if (route === 'photo' && M === 'GET') {
@@ -185,4 +190,72 @@ export async function onRequest({ request, env, params }) {
     return json({ ok: true });
   }
   return json({ error: 'not found' }, 404);
+}
+
+// ---------- automatic check-ins (iPhone Shortcuts) ----------
+const CHECKIN_MIN_GAP = 2 * 60e3;     // ignore repeats closer than this (a trigger firing twice, a tap-happy driver)
+const NIGHT_GAP = 3 * 3600e3;         // when "Done for the night" and not moving, one check-in every 3 hours is plenty
+const STN = { CA: 'California', NV: 'Nevada', UT: 'Utah', WY: 'Wyoming', NE: 'Nebraska', IA: 'Iowa', SD: 'South Dakota', AZ: 'Arizona', NM: 'New Mexico', TX: 'Texas', OK: 'Oklahoma', KS: 'Kansas', MO: 'Missouri' };
+const tripCache = {};
+function hav(lon1, lat1, lon2, lat2) {
+  const p = Math.PI / 180, h = Math.sin((lat2 - lat1) * p / 2) ** 2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin((lon2 - lon1) * p / 2) ** 2;
+  return 7917.6 * Math.asin(Math.sqrt(h));
+}
+// Nearest point on a route line -> {mile, off (miles from the route)}. Same flat projection the app uses.
+function snapTo(r, lon, lat) {
+  const kx = Math.cos(40 * Math.PI / 180), px = (lon + 105) * kx, py = -lat;
+  let best = { d: Infinity, mile: 0, q: null };
+  for (let i = 1; i < r.line.length; i++) {
+    const a = r.line[i - 1], b = r.line[i], ax = (a[0] + 105) * kx, ay = -a[1], bx = (b[0] + 105) * kx, by = -b[1];
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+    const qx = ax + dx * t - px, qy = ay + dy * t - py, d = qx * qx + qy * qy;
+    if (d < best.d) best = { d, mile: r.cum[i - 1] + (r.cum[i] - r.cum[i - 1]) * t, q: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] };
+  }
+  return { mile: best.mile, off: hav(lon, lat, best.q[0], best.q[1]) };
+}
+const townBefore = (r, m) => { let b = r.towns[0]; for (const t of r.towns) if (t[2] <= m + 0.5) b = t; return b; };
+const townNear = (r, m) => r.towns.reduce((b, t) => (Math.abs(t[2] - m) < Math.abs(b[2] - m) ? t : b));
+
+async function checkin({ env, request, url, trip, getState, body }) {
+  let lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+  if (body && isFinite(body.lat) && isFinite(body.lon)) { lat = Number(body.lat); lon = Number(body.lon); }
+  if (!(isFinite(lat) && isFinite(lon)) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return json({ error: 'expected lat and lon' }, 400);
+  if (!tripCache[trip]) {
+    if (!env.ASSETS) return json({ error: 'static assets binding is missing' }, 500);
+    const r = await env.ASSETS.fetch(new Request(new URL(`/trips/${encodeURIComponent(trip)}.json`, request.url)));
+    if (!r.ok) return json({ error: 'unknown trip' }, 404);
+    tripCache[trip] = await r.json();
+  }
+  const T = tripCache[trip], cur = await getState(), st = cur.json || {}, now = Date.now();
+  const last = st.gps && st.gps.t ? st.gps : null, lastT = Math.max(st.posAt || 0, last ? last.t : 0);
+  const movedMi = last ? hav(lon, lat, last.lon, last.lat) : Infinity;
+  if (now - lastT < CHECKIN_MIN_GAP) return json({ ok: true, skipped: 'too soon' });
+  if (st.status && st.status.k === 'night' && movedMi < 0.5 && now - lastT < NIGHT_GAP) return json({ ok: true, skipped: 'parked for the night' });
+
+  // Which route: the current one unless the spot is clearly on another.
+  let key = T.routes[st.route] ? st.route : T.default, snap = snapTo(T.routes[key], lon, lat);
+  if (snap.off > 20) for (const k in T.routes) { if (k === key) continue; const s2 = snapTo(T.routes[k], lon, lat); if (s2.off < 8 && s2.off < snap.off) { key = k; snap = s2; } }
+  const r = T.routes[key], end = r.cum[r.cum.length - 1], mile = Math.max(0, Math.min(end, Math.round(snap.mile * 10) / 10));
+  const prev = st.mile && key === st.route ? Number(st.mile[key]) || 0 : null;
+  const hours = last ? (now - last.t) / 3600e3 : 0, v = last && hours > 0.02 && hours < 3 ? movedMi / hours : null, spd = v != null && v < 100 ? v : null;   // ignore impossible speeds
+  const driving = spd != null ? spd > 8 : !!st.drv;
+
+  const patch = { route: key, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
+  const next = merge(st, patch), at = Math.max(now, cur.at + 1);
+  const stmts = [
+    env.DB.prepare('INSERT INTO state (trip, json, at) VALUES (?, ?, ?) ON CONFLICT(trip) DO UPDATE SET json = excluded.json, at = excluded.at').bind(trip, JSON.stringify(next), at),
+    env.DB.prepare('INSERT INTO pos (trip, t, lat, lon, acc, spd, mile, src) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)').bind(trip, now, lat, lon, spd, mile, 'auto'),
+  ];
+  // Milestones, the same ones the app posts (the unique key stops duplicates).
+  if (prev != null && mile > prev && mile - prev < 400) {
+    const who = (st.names && st.names.driver) || 'Driver', add = (mkey, text) => stmts.push(env.DB.prepare("INSERT OR IGNORE INTO posts (trip, t, who, role, kind, text, mile, private, mkey) VALUES (?, ?, ?, 'driver', 'milestone', ?, ?, 0, ?)").bind(trip, now, who, text, mile, mkey));
+    const s0 = townBefore(r, prev)[1], s1 = townBefore(r, mile)[1];
+    if (s0 !== s1) add(`state:${key}:${s1}`, `Crossed into ${STN[s1] || s1}`);
+    if (prev < end / 2 && mile >= end / 2) add(`half:${key}`, 'Halfway there');
+    for (const sp of r.spots) if (sp[1] > prev && sp[1] <= mile && sp[4] >= 6000) add(`spot:${key}:${sp[0]}`, `Over ${sp[0]}, ${Math.round(sp[4]).toLocaleString('en-US')} ft`);
+    if (prev < end - 3 && mile >= end - 3) add(`arrive:${key}`, `Made it to ${r.towns[r.towns.length - 1][0]}`);
+  }
+  await env.DB.batch(stmts);
+  const t = townNear(r, mile);
+  return json({ ok: true, mile, near: `${t[0]}, ${t[1]}`, offRouteMiles: Math.round(snap.off), driving });
 }

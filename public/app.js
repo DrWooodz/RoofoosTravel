@@ -181,7 +181,7 @@ function posInfo(){const m=S.mile[S.route],nt=townNear(m),tb=townBefore(m),end=t
   const place=Math.abs(nt[2]-m)<4?`${nt[0]}, ${nt[1]}`:`${num(m-tb[2])} mi past ${tb[0]}`;
   const g=S.gps&&Date.now()-S.gps.t<6*H?S.gps:null,live=!!(g&&g.live&&Date.now()-g.t<10*60e3),age=S.posAt?Date.now()-S.posAt:Infinity;
   const cls=live||age<20*60e3?'on':age<3*H?'':'old';
-  const sub=!S.posAt?'No check-in yet':live?`Live GPS · ${ago(g.t)}${g.spd!=null?` · ${num(g.spd)} mph`:''}`:`Checked in ${ago(S.posAt)}${S.drv?'':' · stopped'}`;
+  const sub=!S.posAt?'No check-in yet':live?`Live GPS · ${ago(g.t)}${g.spd!=null?` · ${num(g.spd)} mph`:''}`:`${S.gps&&S.gps.src==='auto'&&Math.abs(S.gps.t-S.posAt)<5e3?'Auto check-in':'Checked in'} ${ago(S.posAt)}${S.drv?'':' · stopped'}`;
   const em=estMile(),est=S.drv&&!live&&em-m>8?`est. now near ${townNear(em)[0]}`:'';
   return{m,end,left:end-m,place,sub,est,cls,tz:tb[6]}}
 function nextHazard(m){const r=R();const s=r.spots.find(s=>s[1]>m+1&&isHigh(s[1]-1,s[1]+1).length);if(s){const h=isHigh(s[1]-1,s[1]+1)[0];return{name:s[0],mi:s[1]-m,ft:s[4],kind:h[2]==2&&h[3]==2?'Steep & windy':h[2]==2?'Steep grade':'High wind'}}
@@ -245,7 +245,8 @@ function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhe
   const b=$('wxBadge'),n=A.filter(sevA).length||A.length;b.hidden=!n;b.textContent=n}
 function renderMore(){if(document.activeElement&&document.activeElement.closest('#moreBody input'))return;$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
     <div class="row"><span class="rt"><b>Used by</b></span><div style="width:190px">${segc('role',[['driver','Driver'],['copilot','Co-pilot']],ROLE)}</div></div>
-    <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div></div>
+    <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div>
+    <button class="row chev" data-act="auto"><span class="rt"><b>Automatic check-ins</b><small>Her iPhone sends its location when Maps opens, it charges, or it connects to the van</small></span><span class="rv">${S.gps&&S.gps.src==='auto'?ago(S.gps.t):'Set up'}</span></button></div>
   <div class="sec">Names</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
   <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row chev" data-act="sharefam"><span class="rt blue">Share with family…</span></button></div>
   <p class="foot">Family can see statuses, notes, photos, milestones and cheers, never your messages to each other. The driver decides how precise the location is.</p>
@@ -306,7 +307,7 @@ function header(){document.title=`${TRIP.title} · Roofoos Travel`;$('homeLbl').
 function renderExtra(){renderMapBits();refreshSheet()}
 function setRoute(k){const old=S.route;if(k===old||!DATA[k])return;const t=townNear(S.mile[old]);S.route=k;S.alt=-1;const same=DATA[k].towns.find(x=>x[0]===t[0]);if(same&&!S.mile[k])S.mile[k]=same[2];rkey='';ALERTS=[];alAt=0;base();focusVan();update(true);save()}
 const moved=()=>{S.posAt=Date.now()};
-const estMile=()=>{const m=S.mile[S.route];if(!S.drv||!S.posAt)return m;return Math.min(total(),m+Math.min(S.hrs,(Date.now()-S.posAt)/H)*S.speed)};
+const estMile=()=>{const m=S.mile[S.route],dt=Date.now()-(S.posAt||0);if(!S.drv||!S.posAt||dt<20*60e3)return m;const cap=REC&&REC.out[0]&&REC.out[0].t[2]>m?REC.out[0].t[2]:total();return Math.min(cap,m+Math.min(S.hrs,dt/H)*S.speed)};
 function checkIn(mile,msg,ll,src){const prev=S.mile[S.route];S.mile[S.route]=Math.max(0,Math.min(total(),mile));milestones(prev,S.mile[S.route]);moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});FOLLOW=true;save();update();refreshSheet();if(msg)toast(msg)}
 function parseLoc(t){t=String(t||'');let m=t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/)||t.match(/[?&](?:q|ll|query|destination|sll)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i)||t.match(/(-?\d{1,2}\.\d{2,})\s*[, ]\s*(-?\d{1,3}\.\d{2,})/);
   if(m){let la=+m[1],lo=+m[2];if(lo>0&&lo<130)lo=-lo;if(la>24&&la<50&&lo<-66&&lo>-125)return[lo,la]}
@@ -348,6 +349,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'share':S.share=v;save();update();refreshSheet();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
     case'sharefam':sheetShare();break;case'famcopy':famCopy();break;case'famshare':famShare();break;case'diag':copyDiag();break;
     case'help':sheetHelp();break;
+    case'auto':sheetAuto();break;case'autocopy':(async()=>{try{await navigator.clipboard.writeText($('autoUrl').value);toast('Link copied. Paste it into Get Contents of URL.')}catch(e){$('autoUrl').select();toast('Select the link and copy it.')}})();break;
     case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
     case'route':setRoute(v);break;
     case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
@@ -485,6 +487,7 @@ function sheetXList(cat){const L=spend().X.filter(p=>!cat||p.cat===cat||(cat==='
 const HELP={
  driver:[
   ['pin','var(--blue)','Update location','Tap it at stops. Live GPS keeps sending while the app is open.','home'],
+  ['route','var(--green)','Automatic check-ins','Set it up once in Settings and your phone checks in on its own when you open Maps or plug in.','more'],
   ['flag','var(--green)','Set your status','Gas / food and Done for the night also let you log what you spent.','home'],
   ['star','var(--purple)','Say how you feel','Pick a face and your energy. "Tired" lets your co-pilot know.','home'],
   ['bed','var(--orange)','Where to stop tonight','Plan › Today: set the hours you have left and get the best town, with the forecast.','plan'],
@@ -493,7 +496,7 @@ const HELP={
   ['road','#636366','Share with family','Drive › Share with family gives you one link to send. You choose how exact the location is.','home']],
  copilot:[
   ['pin','var(--blue)','Where she is','The dot on Overview: green is live or recent, grey older, orange stale.','home'],
-  ['route','var(--green)','Move the van yourself','Map › Set location, tap a town, or drag the van on the map.','map'],
+  ['route','var(--green)','Move the van yourself','Map › Set location, tap a town, or drag the van on the map. Settings › Automatic check-ins has the one-time setup for her iPhone.','map'],
   ['bed','var(--orange)','Plan her stops','Plan › Today for tonight, Whole trip for hours a day, arrival and alternates.','plan'],
   ['warn','var(--red)','Weather ahead','Alerts on the next 600 miles and forecasts where she\'ll stop.','wx'],
   ['day','var(--purple)','Messages and journal','Her statuses, mood, photos and spending. Message her from Overview.','jr'],
@@ -519,6 +522,27 @@ async function famShare(){const u=$('famUrl')&&$('famUrl').value;if(!u)return;tr
 const VERSION=self.APP_VERSION||'dev';
 async function copyDiag(){const d=[`Roofoos Travel ${VERSION}`,`trip ${TRIP_ID} · route ${S.route} · mile ${Math.round(S.mile[S.route])}`,`role ${ROLE||'none'} · live GPS ${LIVE?'on':'off'} · ${navigator.onLine?'online':'offline'}`,`last sync ${SY.at?new Date(SY.at).toISOString():'never'} · queued ${Q.length} positions, ${PQ.length} posts`,`GPS ${S.gps?ago(S.gps.t)+' ±'+S.gps.acc+' m':'none'}`,navigator.userAgent].join('\n');
   try{await navigator.clipboard.writeText(d);toast('Version details copied. Paste them wherever you report the problem.')}catch(e){openSheet('Version details',`<p class="pre">${esc(d)}</p>`)}}
+
+// ---------- automatic check-ins (iPhone Shortcuts) ----------
+const autoURL=()=>`${location.origin}/api/checkin?trip=${encodeURIComponent(TRIP_ID)}&key=${encodeURIComponent(KEY)}&lat=LAT&lon=LON`;
+function sheetAuto(){const g=S.gps&&S.gps.src==='auto'?S.gps:null;
+  openSheet('Automatic check-ins',`<p style="margin-top:0">Her iPhone can send its location on its own, whenever Maps opens or closes, it plugs in, or it connects to the van. No need to open this app.</p>
+  <div class="group">${row({title:'Last automatic check-in',val:g?ago(g.t):'None yet',chev:false})}</div>
+  <div class="sec">1 · Make the shortcut (once, about 2 minutes)</div>
+  <ol class="steps"><li>Open the <b>Shortcuts</b> app, go to the <b>Shortcuts</b> tab and tap <b>+</b>.</li>
+  <li>Tap <b>Add Action</b>, search <b>Get Current Location</b> and tap it.</li>
+  <li>Search <b>Get Contents of URL</b> and tap it. Tap the blue <b>URL</b> and paste this link:</li></ol>
+  <input class="field" id="autoUrl" readonly value="${esc(autoURL())}" aria-label="Check-in link" style="font-size:13px"><div class="btns" style="margin-top:8px"><button class="btn fill" data-act="autocopy">Copy link</button></div>
+  <ol class="steps" start="4"><li>In the link, select <b>LAT</b> and delete it. Tap <b>Current Location</b> in the bar above the keyboard, tap the new bubble and choose <b>Latitude</b>. Do the same for <b>LON</b> with <b>Longitude</b>.</li>
+  <li>Tap the name at the top, choose <b>Rename</b>, and call it <b>Roofoos check-in</b>.</li>
+  <li>Tap <b>▶</b> to test. Allow location and the connection when asked. "Last automatic check-in" above should say <b>just now</b>.</li></ol>
+  <div class="sec">2 · Add the triggers (about 30 seconds each)</div>
+  <p style="margin-top:0">In Shortcuts, open <b>Automation</b> and tap <b>+</b>. For each one, choose <b>Run Immediately</b>, turn off <b>Notify When Run</b>, then pick <b>Roofoos check-in</b>.</p>
+  <ol class="steps"><li><b>App</b>: choose <b>Google Maps</b> and <b>Maps</b>, and tick both <b>Is Opened</b> and <b>Is Closed</b>.</li>
+  <li><b>Charger</b>: tick <b>Is Connected</b> and <b>Is Disconnected</b>.</li>
+  <li><b>Bluetooth</b> (pick the van's stereo) or <b>CarPlay</b>: tick <b>Connects</b> and <b>Disconnects</b>.</li>
+  <li>Optional backup, <b>Time of Day</b>: 9 AM, <b>Daily</b>. Repeat for noon, 3 PM and 6 PM.</li></ol>
+  <p class="foot">The server ignores check-ins less than 2 minutes apart, and while she's "Done for the night" it ignores ones that haven't moved for 3 hours, so extra triggers never cause trouble. The link includes the trip passphrase, so keep it on her phone only.</p>`)}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');

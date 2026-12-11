@@ -34,6 +34,16 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
   the trip. Expenses are private to driver and co-pilot.
 - **Settings** (gear on Home): role, Live GPS, names, what family sees, route, speed, map layers, notes, sharing.
 
+## Automatic check-ins (iPhone Shortcuts)
+
+iOS doesn't let web apps track location in the background, so the driver's iPhone runs a one-step Shortcut,
+*Roofoos check-in* (Get Current Location → Get Contents of URL), from personal automations: Google Maps or
+Apple Maps opened or closed, charger connected or disconnected, van Bluetooth or CarPlay, and optional
+timed backups. It calls `/api/checkin?trip=…&key=…&lat=…&lon=…`; the server snaps the spot to the route
+(switching route if she's clearly on the other one), updates the van, logs the trail and posts milestones.
+It ignores repeats under 2 minutes apart, and while the status is *Done for the night* it ignores parked
+check-ins for 3 hours. Setup steps are in the app: Settings › Automatic check-ins.
+
 ## Family page
 
 `/family/` is a read-only page for family: where the van is, progress and arrival, tonight's stop, weather on

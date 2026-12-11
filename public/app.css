@@ -141,3 +141,4 @@ select.field{width:100%;min-height:44px;border-radius:10px;border:0;background:v
 .empty p{margin:0;color:var(--ink2)}
 
 .hbtns{display:flex;gap:8px;flex:none;margin-bottom:4px}.hbtns .fab{margin:0}
+.steps{margin:6px 0 6px;padding-left:24px;font-size:15px;line-height:1.45}.steps li{margin:6px 0}

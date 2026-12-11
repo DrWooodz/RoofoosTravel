@@ -9,6 +9,7 @@
 //   GET  /api/trail[&since=MS]           -> [[t, lat, lon, mile], ...]
 //   GET  /api/posts[&since=MS]           -> journal (statuses, notes, photos, messages, cheers, milestones)
 //   POST /api/posts {kind, text, ...}    -> adds a post; optional photo {full, thumb} as base64 JPEG
+//   (expenses are posts with kind 'expense', amount, qty = gallons, cat; always private to the team)
 //   POST /api/posts/delete {id}          -> removes a post (and its photo)
 //   GET  /api/familykey                  -> {key} so the app can copy the family link
 // Family (FAMILY_KEY) and team:
@@ -28,7 +29,9 @@ const SCHEMA = [
 ];
 // Photo limits keep the free D1 plan (5 GB) far away: at most 400 photos and 250 MB per trip, 900 KB each.
 const PHOTO_MAX = 900_000, PHOTO_COUNT = 400, PHOTO_TOTAL = 250_000_000, CHEERS_PER_HOUR = 40;
-const KINDS = new Set(['status', 'note', 'photo', 'mood', 'msg', 'milestone', 'cheer']);
+const KINDS = new Set(['status', 'note', 'photo', 'mood', 'msg', 'milestone', 'cheer', 'expense']);
+// Columns added after the first release; applied once per database, errors (already added) are ignored.
+const ADD_COLS = ['amount REAL', 'qty REAL', 'cat TEXT'].map((c) => `ALTER TABLE posts ADD COLUMN ${c}`);
 let ready = false;
 
 const json = (body, status = 200) =>
@@ -52,7 +55,7 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 const str = (v, n) => (v == null ? null : String(v).slice(0, n));
 function b64(s) { const bin = atob(String(s).replace(/^data:[^,]*,/, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 const isJpeg = (u) => u.length > 3 && u[0] === 0xff && u[1] === 0xd8;
-const POST_COLS = 'id, t, who, role, kind, text, emoji, mood, energy, mile, lat, lon, photo, private';
+const POST_COLS = 'id, t, who, role, kind, text, emoji, mood, energy, mile, lat, lon, photo, private, amount, qty, cat';
 
 export async function onRequest({ request, env, params }) {
   if (!env.DB) return json({ error: 'the D1 database binding "DB" is missing' }, 500);
@@ -62,7 +65,7 @@ export async function onRequest({ request, env, params }) {
   if (!role) return json({ error: 'wrong passphrase' }, 401);
 
   if (!ready) {
-    try { await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))); ready = true; }
+    try { await env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))); for (const q of ADD_COLS) await env.DB.prepare(q).run().catch(() => {}); ready = true; }
     catch (e) { return json({ error: 'database setup failed: ' + (e && e.message || e) }, 500); }
   }
 
@@ -162,8 +165,8 @@ export async function onRequest({ request, env, params }) {
     }
     const t = num(body.t) || Date.now();
     try {
-      const r = await env.DB.prepare('INSERT INTO posts (trip, t, who, role, kind, text, emoji, mood, energy, mile, lat, lon, photo, private, mkey) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, t')
-        .bind(trip, t, str(body.who, 40), str(body.role, 12), body.kind, str(body.text, 2000), str(body.emoji, 16), num(body.mood), num(body.energy), num(body.mile), num(body.lat), num(body.lon), photo, body.private || body.kind === 'msg' ? 1 : 0, str(body.mkey, 80)).first();
+      const r = await env.DB.prepare('INSERT INTO posts (trip, t, who, role, kind, text, emoji, mood, energy, mile, lat, lon, photo, private, mkey, amount, qty, cat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, t')
+        .bind(trip, t, str(body.who, 40), str(body.role, 12), body.kind, str(body.text, 2000), str(body.emoji, 16), num(body.mood), num(body.energy), num(body.mile), num(body.lat), num(body.lon), photo, body.private || body.kind === 'msg' || body.kind === 'expense' ? 1 : 0, str(body.mkey, 80), num(body.amount), num(body.qty), str(body.cat, 12)).first();
       return json({ ok: true, id: r.id, t: r.t, photo });
     } catch (e) {
       if (String(e).includes('UNIQUE')) return json({ ok: true, dup: true });

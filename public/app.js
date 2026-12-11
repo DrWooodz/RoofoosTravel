@@ -232,7 +232,7 @@ function renderPlan(){const m=S.mile[S.route],best=REC.out[0],end=total();let bo
     <div class="sec">Hours of driving per day</div><div class="group">${PACES.map(h=>{const p=plan(h),n=p.days.length,last=p.days[n-1];const when=h?`${n} day${n>1?'s':''} · arrive ${dayDate(n-1)}`:`about ${fDur(miToMin(left))} · arrive ~${fT(Date.now()+miToMin(left)*60e3,last.to[6])}`;
       return`<button class="row" data-act="pace" data-arg="${h}"><span class="rt"><b>${h?h+' hours a day':'Non-stop'}</b><small>${when}</small></span>${S.dayH===h?'<span class="check"></span>':''}</button>`}).join('')}</div>
     ${S.dayH?`<div class="sec">Day by day at ${S.dayH} hours</div><div class="group">${P0.days.map((d,i)=>row({icon:icn('day','var(--blue)'),title:`Day ${i+1} · ${dayDate(i)}`,sub:`${esc(d.to[0])}, ${d.to[1]} · ${num(d.mi)} mi · ${fDur(d.tot)}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)}</span>`,act:'day',arg:i})).join('')}</div>`:''}
-    ${altRows()}`}
+    ${spendRows()}${altRows()}`}
   $('v-plan').innerHTML=`<header class="lt"><h1>Plan</h1></header><div style="margin:6px 0 4px">${segc('planseg',[['today','Today'],['trip','Whole trip']],PLANSEG)}</div>${body}`}
 function altRows(){const m=S.mile[S.route],as=altsHere().filter(a=>a.m1>m+2).sort((a,b)=>a.m0-b.m0);if(!as.length)return'';
   return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;return row({icon:icn('route','#b45309'),title:esc(a.n),sub:`${a.m0>m?`Turn-off in ${num(a.m0-m)} mi`:'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
@@ -337,9 +337,9 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'pick':{const o=REC.out[+v];if(o){S.hrs=Math.max(.5,Math.ceil(o.tot/6+.01)/10);save();update();closeSheet();toast(`Today's stop: ${o.t[0]}.`)}break}
     case'altmap':{const i=+v;S.alt=S.alt===i?-1:i;if(S.alt>=0)S.show.alts=true;drawAlts();save();closeSheet();if(S.alt>=0){const al=ALTS[i];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of al.line){const[x,y]=P(q);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}showTab('map');requestAnimationFrame(()=>{const W=svg.clientWidth||400,Hh=svg.clientHeight||600,ar=W/Hh;let w=Math.max((x1-x0)*1.4+.5,((y1-y0)*1.4+.5)*ar);FOLLOW=false;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-w/ar/2,w,h:w/ar};apply();renderMapBits()})}update();break}
     case'role':ROLE=v;LS.set('role',ROLE);header();update();break;
-    case'status':{const st=STX[v];S.status={k:v,t:Date.now()};S.drv=v==='road';moved();save();update();addPost({kind:'status',text:v},true);toast(st[1]);break}
+    case'status':{const st=STX[v];S.status={k:v,t:Date.now()};S.drv=v==='road';moved();save();update();addPost({kind:'status',text:v},true);if(v==='fuel')sheetExpense('gas','Gas / food stop','Skip');else if(v==='night')sheetExpense('lodging','Done for the night','Skip');else toast(st[1]);break}
     case'mood':case'energy':{const md={...(S.mood||{})};if(a==='mood')md.v=+v;else md.e=+v;const lastT=md.t||0;md.t=Date.now();S.mood=md;save();update();clearTimeout(window.__mt);window.__mt=setTimeout(()=>{if(Date.now()-lastT>15*60e3||a==='energy')addPost({kind:'mood',mood:md.v||3,energy:md.e||null},true)},2500);if(md.e===1&&a==='energy')toast('Noted. Your co-pilot will see you\'re tired.');break}
-    case'compose':sheetCompose(v);break;case'ck':{const keep=$('ctext')?$('ctext').value:'';CK=v;sheetCompose.draw();$('ctext').value=keep;break}
+    case'compose':sheetCompose(v);break;case'ck':{if(v==='expense'){sheetExpense('gas');break}const keep=$('ctext')?$('ctext').value:'';CK=v;sheetCompose.draw();$('ctext').value=keep;break}
     case'quick':$('ctext').value=v;break;case'send':sendCompose();break;
     case'post':sheetPost(v);break;
     case'postdel':(async()=>{try{await api('posts/delete',{method:'POST',body:JSON.stringify({id:+v})});POSTS=POSTS.filter(p=>String(p.id)!==String(v));closeSheet();renderPostsUI();toast('Deleted.')}catch(e){toast('Couldn\'t delete right now.')}})();break;
@@ -348,6 +348,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'jfilter':JFILTER=v;renderJournal();break;
     case'share':S.share=v;save();update();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
     case'famlink':copyFamilyLink();break;
+    case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
     case'route':setRoute(v);break;
     case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
   }});
@@ -407,6 +408,7 @@ function postHTML(p){const tz=townBefore(p.mile||S.mile[S.route])[6],where=p.mil
   const k=p.kind;let body='';
   if(k==='status'){const s=STX[p.text]||['',p.text,'var(--blue)'];body=`<div class="pi"><span class="dot" style="background:${s[2]}"></span><span><b>${esc(s[1])}</b><small>${who} · ${time}</small></span></div>`}
   else if(k==='mood')body=`<div class="pi"><span class="emo">${MOODS[(p.mood||3)-1]}</span><span><b>${who} feels ${['rough','meh','okay','good','great'][(p.mood||3)-1]}${p.energy?` · energy ${ENERGY.find(x=>+x[0]===p.energy)[1].toLowerCase()}`:''}</b><small>${time}</small></span></div>`;
+  else if(k==='expense'){const c=XC[p.cat]||XC.other;body=`<div class="pi"><span class="emo">${c[2]}</span><span><b>${money(p.amount||0)} · ${c[1]}${p.qty?` · ${p.qty} gal`:''}</b><small>${who} · ${time} · only you two${p.text?` · ${esc(p.text)}`:''}</small></span></div>`}
   else if(k==='milestone')body=`<div class="pi"><span class="emo">🏁</span><span><b>${esc(p.text)}</b><small>${time}</small></span></div>`;
   else if(k==='cheer')body=`<div class="pi"><span class="emo">${esc(p.emoji||'❤️')}</span><span><b>${who}${p.text?`: ${esc(p.text)}`:' sent a cheer'}</b><small>${fT(p.t,tz)}</small></span></div>`;
   else if(k==='msg')body=`<div class="bub ${p.role===ROLE?'me':''}"><small>${who} · ${fT(p.t,tz)} · only you two</small>${esc(p.text)}</div>`;
@@ -417,12 +419,12 @@ function renderJournal(){const L=POSTS.filter(p=>JFILTER==='all'||(JFILTER==='ms
   $('v-jr').innerHTML=`<header class="lt row0"><h1>Journal</h1><button class="fab plus" data-act="compose" data-arg="note" aria-label="New post"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
   <div style="margin:6px 0 4px">${segc('jfilter',[['all','Everything'],['notes','Notes & photos'],['msg','Messages']],JFILTER)}</div>
   ${html||`<div class="card empty"><p>Nothing yet. ${ROLE==='driver'?'Tap a status on the Drive screen, or add a note or photo.':'Statuses, notes, photos and cheers show up here as they come in.'}</p></div>`}`;fillPhotos($('v-jr'))}
-function renderPostsUI(){renderJournal();renderHome();const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}
+function renderPostsUI(){renderJournal();renderHome();if(PLANSEG==='trip')renderPlan();const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}
 
 // --- compose sheet
 let CK='note',PHOTO=null;
 function sheetCompose(kind){CK=kind||'note';PHOTO=null;const draw=()=>{const isMsg=CK==='msg';$('shT').textContent=isMsg?`Message ${ROLE==='driver'?roleName('copilot'):roleName('driver')}`:CK==='photo'?'Add a photo':'Write a note';
-  $('shB').innerHTML=`${segc('ck',[['note','Note'],['photo','Photo'],['msg','Message']],CK)}
+  $('shB').innerHTML=`${segc('ck',[['note','Note'],['photo','Photo'],['msg','Message'],['expense','Expense']],CK)}
   ${CK==='photo'?`<label class="pick"><input type="file" accept="image/*" id="phIn" hidden><span id="phPrev">${PHOTO?`<img src="${PHOTO.full}" alt="Selected photo">`:'Choose or take a photo'}</span></label>`:''}
   <textarea class="field area" id="ctext" maxlength="2000" placeholder="${isMsg?'Only the two of you can see messages':CK==='photo'?'Add a caption (optional)':'What\'s happening? Family can see notes.'}"></textarea>
   ${isMsg?`<div class="chips">${(ROLE==='driver'?['All good','Stopping for gas','Taking a break','Done for tonight','Call me when you can']:['Storm ahead — stay put tonight','How are you feeling?','Take a break soon','Call me when you can','Drive safe'])
@@ -436,7 +438,7 @@ async function sendCompose(){const text=$('ctext').value.trim();
   const btn=document.querySelector('#shB [data-act=send]');btn.disabled=true;btn.textContent='Sending…';
   try{await addPost({kind:CK,text,photo:CK==='photo'?PHOTO:undefined});closeSheet()}catch(e){btn.disabled=false;btn.textContent='Try again'}}
 function sheetPost(id){const p=POSTS.find(x=>String(x.id)===String(id));if(!p)return;const tz=townBefore(p.mile||S.mile[S.route])[6];
-  openSheet(p.kind==='msg'?'Message':p.kind==='photo'?'Photo':p.kind==='cheer'?'Cheer':p.kind==='milestone'?'Milestone':'Journal entry',
+  openSheet(p.kind==='expense'?'Expense':p.kind==='msg'?'Message':p.kind==='photo'?'Photo':p.kind==='cheer'?'Cheer':p.kind==='milestone'?'Milestone':'Journal entry',
   `${p.photo?`<img data-photo="${p.photo}" data-size="full" class="phfull" alt="Photo">`:''}<div class="card" style="margin-top:8px">${postHTML(p).replace(/^<button[^>]*>|<\/button>$/g,'')}</div>
   <div class="group" style="margin-top:12px">${row({title:'When',val:`${fD(p.t,tz)}, ${fT(p.t,tz)}`,chev:false})}${p.mile!=null?row({title:'Where',val:`Mile ${num(p.mile)} · near ${esc(townNear(p.mile)[0])}`,chev:false}):''}</div>
   ${p.text&&p.kind!=='status'?`<div class="btns"><button class="btn" data-act="speak" data-arg="${p.id}">Read aloud</button></div>`:''}
@@ -456,6 +458,31 @@ function updatePub(){if(!REC||!REC.out[0])return;const p=plan(S.dayH||8),n=p.day
   if(!same(pub,S.pub||{})){S.pub=pub;save()}}
 async function copyFamilyLink(){try{const k=(await (await api('familykey')).json()).key;if(!k)return toast('Add a FAMILY_KEY secret in Cloudflare first (Settings → Variables and Secrets).');
   const u=`${location.origin}/family/#key=${encodeURIComponent(k)}`;try{await navigator.clipboard.writeText(u);toast('Family link copied.')}catch(e){toast(u)}}catch(e){if(e.message!=='auth')toast('Couldn\'t get the family link right now.')}}
+
+// ---------- expenses: private journal entries with an amount ----------
+const XCAT=[['gas','Gas','⛽'],['food','Food','🍔'],['lodging','Lodging','🛏️'],['other','Other','🧾']],XC=Object.fromEntries(XCAT.map(c=>[c[0],c]));
+const money=n=>'$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dec=v=>{const n=parseFloat(String(v||'').replace(/[$,\s]/g,''));return isFinite(n)?n:NaN};
+let XK='gas';
+function sheetExpense(cat,title,skip){XK=XC[cat]?cat:'gas';const draw=()=>{const keep=['xAmt','xQty','xNote'].map(id=>$(id)?$(id).value:'');$('shT').textContent=title||'Log an expense';
+  $('shB').innerHTML=`${segc('xk',XCAT.map(c=>[c[0],c[1]]),XK)}<div class="group" style="margin-top:12px">
+    <label class="row"><span class="rt"><b>Amount</b></span><input class="inl" id="xAmt" inputmode="decimal" placeholder="$0.00" autocomplete="off"></label>
+    ${XK==='gas'?'<label class="row"><span class="rt"><b>Gallons</b><small>Optional, for price per gallon and mpg</small></span><input class="inl" id="xQty" inputmode="decimal" placeholder="0.0" autocomplete="off"></label>':''}
+    <label class="row"><span class="rt"><b>Note</b></span><input class="inl" id="xNote" maxlength="80" placeholder="Optional" autocomplete="off"></label></div>
+  <button class="btn fill big" data-act="xsave" style="width:100%;margin-top:12px">Save</button>${skip?`<button class="btn" data-act="close" style="width:100%;margin-top:8px">${skip}</button>`:''}
+  <p class="foot">Only the two of you can see expenses.</p>`;['xAmt','xQty','xNote'].forEach((id,i)=>{if($(id))$(id).value=keep[i]})};
+  openSheet('',' ');draw();SH=null;sheetExpense.draw=draw}
+async function saveExpense(){const amount=dec($('xAmt').value),qty=$('xQty')?dec($('xQty').value):NaN,note=$('xNote').value.trim();
+  if(!(amount>0&&amount<10000))return toast('Enter the amount, like 48.20.');if($('xQty')&&$('xQty').value&&!(qty>0&&qty<100))return toast('Gallons should be a number like 14.2.');
+  closeSheet();await addPost({kind:'expense',amount:Math.round(amount*100)/100,qty:qty>0?Math.round(qty*1000)/1000:null,cat:XK,text:note},true);toast(`Logged ${money(amount)} for ${XC[XK][1].toLowerCase()}.`)}
+function spend(){const X=POSTS.filter(p=>p.kind==='expense'&&p.amount>0),by={};let tot=0;for(const p of X){const c=XC[p.cat]?p.cat:'other';by[c]=(by[c]||0)+p.amount;tot+=p.amount}
+  const gas=X.filter(p=>p.cat==='gas'&&p.qty>0).sort((a,b)=>a.t-b.t),gal=gas.reduce((a,p)=>a+p.qty,0),gasAmt=gas.reduce((a,p)=>a+p.amount,0);
+  let mpg=null;if(gas.length>=2){const used=gas.slice(1).reduce((a,p)=>a+p.qty,0),mi=(gas[gas.length-1].mile||0)-(gas[0].mile||0);if(used>0&&mi>30){const v=mi/used;if(v>5&&v<40)mpg=v}}
+  return{X,by,tot,gal,ppg:gal?gasAmt/gal:null,mpg,n:X.length}}
+function spendRows(){const s=spend(),left=total()-S.mile[S.route],est=s.ppg?left/(s.mpg||15)*s.ppg:null;
+  return`<div class="sec"><span>Spending</span><span>${s.n?money(s.tot):''}</span></div><div class="group">${XCAT.filter(c=>s.by[c[0]]).map(c=>row({icon:`<span class="emo" style="font-size:22px">${c[2]}</span>`,title:c[1],sub:c[0]==='gas'&&s.gal?`${s.gal.toFixed(1)} gal · ${money(s.ppg)}/gal${s.mpg?` · ${s.mpg.toFixed(1)} mpg`:''}`:'',val:money(s.by[c[0]]),act:'xlist',arg:c[0]})).join('')}
+  <button class="row" data-act="xadd"><span class="rt blue">Log an expense</span></button></div>${est&&left>50?`<p class="foot">Gas for the rest of the trip: about ${money(est)} at ${money(s.ppg)}/gal and ${s.mpg?s.mpg.toFixed(1)+' mpg':'an assumed 15 mpg'}.</p>`:''}`}
+function sheetXList(cat){const L=spend().X.filter(p=>!cat||p.cat===cat||(cat==='other'&&!XC[p.cat]));openSheet(cat?XC[cat][1]:'Expenses',`<div class="group">${L.map(p=>{const tz=townBefore(p.mile||0)[6];return row({title:money(p.amount)+(p.qty?` · ${p.qty} gal`:''),sub:`${fD(p.t,tz)}, ${fT(p.t,tz)}${p.mile!=null?` · near ${esc(townNear(p.mile)[0])}`:''}${p.text?` · ${esc(p.text)}`:''}`,act:'post',arg:p.id})}).join('')}</div><p class="foot">Tap an entry to delete it.</p>`)}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');

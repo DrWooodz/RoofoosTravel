@@ -28,6 +28,10 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
 - **Weather**: NWS alerts on the next 600 miles, forecasts where she'll stop, state road-condition links.
 - **Journal**: statuses, mood, notes, photos, milestones (state lines, summits, halfway), family cheers, and
   private messages between driver and co-pilot.
+- **Expenses**: tapping *Gas / food* or *Done for the night* offers a skippable "log it" sheet (amount, gallons
+  for gas, note); the Journal's + also has *Expense*. Plan → Whole trip shows spending by category, gallons,
+  price per gallon, the van's real mpg (from the gallons between fill-ups) and a gas estimate for the rest of
+  the trip. Expenses are private to driver and co-pilot.
 - **Settings** (gear on Home): role, Live GPS, names, what family sees, route, speed, map layers, notes, sharing.
 
 ## Family page

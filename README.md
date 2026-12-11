@@ -14,24 +14,25 @@ see the same live trip.
 - **Map:** route, steep and windy stretches, alternate highways, drive-time reach rings, places worth a detour.
 - **Works with no signal:** the app and map load from the phone, and check-ins queue until it's back online.
 
-Plain HTML, CSS and JavaScript with no build step, hosted on Cloudflare Pages. A small Pages Function stores the
-shared state in Cloudflare D1. Everything fits in Cloudflare's free plan.
+Plain HTML, CSS and JavaScript with no build step, hosted on Cloudflare Workers with static assets. A small
+API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's free plan.
 
-## Setup on Cloudflare (one time, about 10 minutes)
+## Setup on Cloudflare (one time)
 
-1. **Create the database.** In the Cloudflare dashboard go to *Storage & Databases → D1 SQL Database → Create*.
-   Name it `roofoos`. The app creates its own tables on first use, so there's nothing to run.
-2. **Create the Pages project.** *Workers & Pages → Create → Pages → Connect to Git*, pick this repo.
-   - Framework preset: **None**
-   - Build command: *(leave empty)*
-   - Build output directory: **`public`**
-3. **Add the bindings.** In the new project: *Settings → Bindings → Add*.
-   - **D1 database**: variable name `DB`, database `roofoos`.
-   - Then *Settings → Variables and Secrets → Add*: type **Secret**, name `TRIP_KEY`, value: a passphrase you
-     choose (a few random words is good). Everyone on the trip uses this to open it.
-4. **Redeploy** (*Deployments → … → Retry deployment*) so the bindings take effect.
-5. Open `https://<project>.pages.dev`, enter the passphrase, then use **Copy sign-in link** at the bottom of the
+This repo deploys as a **Cloudflare Worker** with static assets (`wrangler.jsonc`), so pushes to `main` redeploy
+automatically through Workers Builds.
+
+1. **Database.** *Storage & databases → D1 SQL database → Create*, named `roofoos`. Put its Database ID in
+   `wrangler.jsonc` (already done for this repo). The app creates its own tables on first use.
+2. **Worker.** *Workers & Pages → Create → Import a repository*, pick this repo, and keep the defaults
+   (deploy command `npx wrangler deploy`). The D1 binding comes from `wrangler.jsonc`.
+3. **Passphrase.** In the Worker: *Settings → Variables and Secrets → Add*: type **Secret**, name `TRIP_KEY`,
+   value: a passphrase you choose. Everyone on the trip uses it to open the app. Secrets survive redeploys.
+4. Open the `*.workers.dev` address, enter the passphrase, then use **Copy sign-in link** at the bottom of the
    page and send that link to the driver. Opening it signs her in on her phone.
+
+The API file also works as a Cloudflare Pages Function (`functions/api/[[route]].js`) if you'd rather use Pages:
+set the output directory to `public` and add the `DB` binding and `TRIP_KEY` secret in the Pages project settings.
 
 ### On her iPhone
 
@@ -46,10 +47,10 @@ shared state in Cloudflare D1. Everything fits in Cloudflare's free plan.
 
 ```
 npm i -g wrangler
-wrangler pages dev public --d1 DB=local-roofoos --binding TRIP_KEY=dev-pass
+wrangler dev --var TRIP_KEY:dev-pass
 ```
 
-Then open http://localhost:8788 and use `dev-pass`.
+Then open http://localhost:8787 and use `dev-pass`. A local copy of the database is created automatically.
 
 ## API
 

@@ -139,3 +139,5 @@ select.field{width:100%;min-height:44px;border-radius:10px;border:0;background:v
 .area{min-height:110px;padding:12px;margin-top:12px;resize:vertical;line-height:1.4;font:inherit;border:0}
 .inl{border:0;background:none;text-align:right;color:var(--ink2);font-size:17px;width:55%;min-height:24px}.inl:focus{outline:none;color:var(--ink)}
 .empty p{margin:0;color:var(--ink2)}
+
+.hbtns{display:flex;gap:8px;flex:none;margin-bottom:4px}.hbtns .fab{margin:0}

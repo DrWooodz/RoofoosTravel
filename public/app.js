@@ -200,7 +200,7 @@ function rowArrive(){const p=plan(S.dayH),n=p.days.length,last=p.days[n-1];if(!l
 function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',pct=Math.min(100,I.m/I.end*100);
   if(I.left<3){$('v-home').innerHTML=`<header class="lt"><h1>${driver?'Drive':'Overview'}</h1></header><div class="card hero"><h2>Made it to ${esc(R().towns[R().towns.length-1][0])}</h2><p>${num(I.end)} miles. Nice driving.</p></div>`;return}
   const ts=R().towns,ix=ts.indexOf(townNear(I.m)),chips=ts.slice(Math.max(0,ix-1),Math.max(0,ix-1)+8).map(t=>`<button class="chip${t===townNear(I.m)&&Math.abs(t[2]-I.m)<4?' cur':''}" data-act="ci" data-arg="${ts.indexOf(t)}">${esc(t[0])}${t[2]>I.m+3?`<small>+${num(t[2]-I.m)}</small>`:''}</button>`).join('');
-  const gear=`<button class="fab gear" data-go="more" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>`;
+  const gear=`<div class="hbtns"><button class="fab gear" data-act="help" aria-label="How to use"><b style="font-size:18px">?</b></button><button class="fab gear" data-go="more" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></div>`;
   if(driver){$('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)}</p><h1>Drive</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>You're near</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}</p>
       <button class="btn fill big" data-act="gpsNow" style="width:100%;margin-top:16px">Update location</button>
@@ -320,7 +320,7 @@ document.addEventListener('input',e=>{if(e.target.id==='mile'){S.mile[S.route]=+
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.name){S.names={...(S.names||{}),[t.dataset.name]:t.value.trim().slice(0,40)};save();update();return}if(t.id==='mile')checkIn(S.mile[S.route],'Van moved.',null,'mile');else if(t.id==='town'){const x=R().towns[+t.value];checkIn(x[2],`Van set to ${x[0]}.`,[x[4],x[3]],'town')}});
 function askRole(){if(!ROLE)$('role').hidden=false}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();showTab(g.dataset.go);if(!$('sheet').hidden&&g.closest('#sheet'))closeSheet();return}
-  const b=e.target.closest('[data-act],[data-role]');if(!b)return;if(b.dataset.role){ROLE=b.dataset.role;LS.set('role',ROLE);$('role').hidden=true;header();update();return}
+  const b=e.target.closest('[data-act],[data-role]');if(!b)return;if(b.dataset.role){ROLE=b.dataset.role;LS.set('role',ROLE);$('role').hidden=true;header();update();if(!LS.get('helpSeen',false))sheetHelp();return}
   const a=b.dataset.act,v=b.dataset.arg;
   switch(a){
     case'close':closeSheet();break;
@@ -348,6 +348,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'jfilter':JFILTER=v;renderJournal();break;
     case'share':S.share=v;save();update();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
     case'famlink':copyFamilyLink();break;
+    case'help':sheetHelp();break;
     case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
     case'route':setRoute(v);break;
     case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
@@ -483,6 +484,27 @@ function spendRows(){const s=spend(),left=total()-S.mile[S.route],est=s.ppg?left
   return`<div class="sec"><span>Spending</span><span>${s.n?money(s.tot):''}</span></div><div class="group">${XCAT.filter(c=>s.by[c[0]]).map(c=>row({icon:`<span class="emo" style="font-size:22px">${c[2]}</span>`,title:c[1],sub:c[0]==='gas'&&s.gal?`${s.gal.toFixed(1)} gal · ${money(s.ppg)}/gal${s.mpg?` · ${s.mpg.toFixed(1)} mpg`:''}`:'',val:money(s.by[c[0]]),act:'xlist',arg:c[0]})).join('')}
   <button class="row" data-act="xadd"><span class="rt blue">Log an expense</span></button></div>${est&&left>50?`<p class="foot">Gas for the rest of the trip: about ${money(est)} at ${money(s.ppg)}/gal and ${s.mpg?s.mpg.toFixed(1)+' mpg':'an assumed 15 mpg'}.</p>`:''}`}
 function sheetXList(cat){const L=spend().X.filter(p=>!cat||p.cat===cat||(cat==='other'&&!XC[p.cat]));openSheet(cat?XC[cat][1]:'Expenses',`<div class="group">${L.map(p=>{const tz=townBefore(p.mile||0)[6];return row({title:money(p.amount)+(p.qty?` · ${p.qty} gal`:''),sub:`${fD(p.t,tz)}, ${fT(p.t,tz)}${p.mile!=null?` · near ${esc(townNear(p.mile)[0])}`:''}${p.text?` · ${esc(p.text)}`:''}`,act:'post',arg:p.id})}).join('')}</div><p class="foot">Tap an entry to delete it.</p>`)}
+
+// ---------- how-to guide (one sheet, written for this phone's role) ----------
+const HELP={
+ driver:[
+  ['pin','var(--blue)','Update location','Tap it at stops. Live GPS keeps sending while the app is open.','home'],
+  ['flag','var(--green)','Set your status','Gas / food and Done for the night also let you log what you spent.','home'],
+  ['star','var(--purple)','Say how you feel','Pick a face and your energy. "Tired" lets your co-pilot know.','home'],
+  ['bed','var(--orange)','Where to stop tonight','Plan › Today: set the hours you have left and get the best town, with the forecast.','plan'],
+  ['warn','var(--red)','Weather and hazards','The Weather badge counts alerts ahead. Next hazard is on your Drive screen.','wx'],
+  ['day','#5ac8fa','Notes, photos, messages','Family sees notes and photos. Messages go only to your co-pilot.','jr'],
+  ['road','#636366','What family sees','The nearest town by default. Change it in Settings › Family page.','more']],
+ copilot:[
+  ['pin','var(--blue)','Where she is','The dot on Overview: green is live or recent, grey older, orange stale.','home'],
+  ['route','var(--green)','Move the van yourself','Map › Set location, tap a town, or drag the van on the map.','map'],
+  ['bed','var(--orange)','Plan her stops','Plan › Today for tonight, Whole trip for hours a day, arrival and alternates.','plan'],
+  ['warn','var(--red)','Weather ahead','Alerts on the next 600 miles and forecasts where she\'ll stop.','wx'],
+  ['day','var(--purple)','Messages and journal','Her statuses, mood, photos and spending. Message her from Overview.','jr'],
+  ['road','#636366','Share with family','Settings › Copy family link. One link for everyone.','more']]};
+function sheetHelp(){const L=HELP[ROLE==='driver'?'driver':'copilot'];
+  openSheet(ROLE==='driver'?'What you can do':'How it works',`<div class="group">${L.map(([ic,c,t,d,go])=>row({icon:icn(ic,c),title:t,sub:d,go})).join('')}</div>
+  <p class="foot">${ROLE==='driver'?'No signal? Check-ins, statuses and notes are saved and sent when you\'re back online. Add the app to your Home Screen from Safari\'s Share menu so it opens like an app.':'Everything you change here shows up on her phone within about 10 seconds.'}</p>`);LS.set('helpSeen',true)}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');

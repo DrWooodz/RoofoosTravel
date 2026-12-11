@@ -67,7 +67,9 @@ function render(){const names=F.names||{},drv=names.driver||'',W0=where(),end=to
     return{d:fD(p.t,ptz),h:`<div class="post k-${p.kind}"${p.photo?` data-big="${p.photo}"`:''}>${b}</div>`}});
   let fh='',day='';for(const x of feed){if(x.d!==day){day=x.d;fh+=`<div class="sec">${x.d===fD(Date.now(),tz)?'Today':x.d}</div>`}fh+=x.h}
   const done=m!=null&&m>=end-3;
-  $('fam').innerHTML=`<header class="lt"><p>${esc(TRIP.title)}</p><h1>${esc(title)}</h1></header>
+  const intro=!LS.get('famHelp',false)||showHelp;
+  $('fam').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)}</p><h1>${esc(title)}</h1></div><button class="fab gear" id="helpBtn" aria-label="What you can do here"><b style="font-size:18px">?</b></button></header>
+  ${intro?`<div class="card"><h3 style="margin:0 0 8px;font-size:17px">What you can do here</h3><div class="hl"><span>📍</span><p>See roughly where ${esc(drv||'they')} ${drv?'is':'are'} and how far along. ${esc(drv||'The driver')} decides how exact the location is.</p></div><div class="hl"><span>❤️</span><p>Send a cheer or a short message. It pops up on ${esc(drv?drv+'\'s':'their')} phone.</p></div><div class="hl"><span>📷</span><p>Follow notes, photos and milestones. Tap a photo to see it full size.</p></div><div class="hl"><span>🔄</span><p>This page updates itself every minute. Add it to your Home Screen to check in easily.</p></div><button class="btn" id="helpOk" style="width:100%;margin-top:6px">Got it</button></div>`:''}
   <div class="card hero"><div class="lbl"><i class="live ${W0&&Date.now()-W0.t<30*60e3?'on':''}"></i>${F.share==='hidden'?'Location paused':F.share==='delayed'?'About 45 minutes ago':'Last seen'}</div>
     <h2>${done?`Arrived in ${esc(RT().towns[RT().towns.length-1][0])}`:W0?esc(W0.place.replace(/^near /,'Near ')):'Somewhere on the road'}</h2>
     <p>${W0&&W0.t?`Updated ${ago(W0.t)}`:F.share==='hidden'?'The driver has paused location sharing.':''}${st?` · ${esc(STATUS[st.text]||st.text)}`:''}${md?` · feeling ${MOODS[(md.mood||3)-1]}`:''}</p>
@@ -83,7 +85,8 @@ function render(){const names=F.names||{},drv=names.driver||'',W0=where(),end=to
   <p class="foot">Updates every minute. Shared from Roofoos Travel.</p>`;
   draw();for(const im of document.querySelectorAll('img[data-photo]'))photo(+im.dataset.photo,true).then(u=>im.src=u).catch(()=>{})}
 
-document.addEventListener('click',async e=>{const em=e.target.closest('[data-emo]');if(em){pick=pick===em.dataset.emo?null:em.dataset.emo;for(const b of document.querySelectorAll('[data-emo]'))b.classList.toggle('on',b.dataset.emo===pick);return}
+let showHelp=false;
+document.addEventListener('click',async e=>{if(e.target.closest('#helpBtn')){showHelp=true;render();return}if(e.target.id==='helpOk'){showHelp=false;LS.set('famHelp',true);render();return}const em=e.target.closest('[data-emo]');if(em){pick=pick===em.dataset.emo?null:em.dataset.emo;for(const b of document.querySelectorAll('[data-emo]'))b.classList.toggle('on',b.dataset.emo===pick);return}
   const big=e.target.closest('[data-big]');if(big){try{window.open(await photo(+big.dataset.big,false),'_blank')}catch(err){}return}
   if(e.target.id==='cSend'){const text=$('cText').value.trim(),who=$('cWho').value.trim();if(!text&&!pick)return toast('Pick an emoji or write a message.');LS.set('famname',who);
     e.target.disabled=true;try{await api('cheer',{method:'POST',body:JSON.stringify({text,emoji:pick||'❤️',who:who||'Family'})});pick=null;toast('Sent!');load()}catch(err){if(err.message!=='auth')toast(err.detail||'Couldn\'t send right now.')}finally{e.target.disabled=false}}});

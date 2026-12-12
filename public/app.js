@@ -262,7 +262,7 @@ const layerRows=()=>LAYERS.map(([k,t,s])=>`<div class="row"><span class="rt"><b>
 function placesList(){if(!REACH||!GN)return[];const B=REACH.B,lim=B[B.length-1];return POI.map((q,i)=>({q,i,dm:REACH.dist[GN.poi[i]]})).filter(x=>isFinite(x.dm)&&x.dm<=lim*1.15).sort((a,b)=>a.dm-b.dm)}
 
 // --- sheets
-function openSheet(title,html,fn){SH=fn||null;$('shT').textContent=title;$('shB').innerHTML=html;$('sheet').hidden=false;$('shB').scrollTop=0;wxCards();wxDays()}
+function openSheet(title,html,fn){const same=!$('sheet').hidden&&$('shT').textContent===title,top=$('shB').scrollTop;SH=fn||null;$('shT').textContent=title;$('shB').innerHTML=html;$('sheet').hidden=false;$('shB').scrollTop=same?top:0;wxCards();wxDays()}
 function closeSheet(){$('sheet').hidden=true;SH=null}
 function refreshSheet(){if(SH&&!$('sheet').hidden&&!(document.activeElement&&document.activeElement.closest('#sheet input')))SH()}
 {let y0=null,dy=0;const sh=document.querySelector('.sheet');for(const id of['grab','shT']){const e=id==='grab'?$('grab'):document.querySelector('.shead');e.addEventListener('pointerdown',ev=>{y0=ev.clientY;dy=0;sh.style.transition='none'});}
@@ -528,10 +528,13 @@ async function copyDiag(){const d=[`Roofoos Travel ${VERSION}`,`trip ${TRIP_ID} 
   try{await navigator.clipboard.writeText(d);toast('Version details copied. Paste them wherever you report the problem.')}catch(e){openSheet('Version details',`<p class="pre">${esc(d)}</p>`)}}
 
 // ---------- automatic check-ins (iPhone Shortcuts) ----------
+const AUTO_RES={ok:['Worked','var(--green)'],'too-soon':['Ignored: under 2 minutes since the last one. That\'s fine.','var(--ink2)'],parked:['Ignored: parked for the night. That\'s fine.','var(--ink2)'],'no-location':['Arrived without a location. Redo step 4 (LAT and LON), and check Settings › Privacy › Location Services › Shortcuts is set to While Using.','var(--red)']};
+function autoTryRow(){const a=S.autoTry;if(!a)return row({title:'Last attempt',sub:'Nothing has reached the server yet. Tap ▶ on the shortcut to test it.',chev:false});const r=AUTO_RES[a.res]||[a.res,'var(--ink2)'];return row({title:'Last attempt',val:ago(a.t),sub:`<span style="color:${r[1]}">${esc(r[0])}</span>`,chev:false})}
+function autoHistory(){const L=TRAIL.filter(r=>r[4]==='auto').slice(-8).reverse();if(!L.length)return'';return`<div class="sec">Recent automatic check-ins</div><div class="group">${L.map(r=>{const t=r[3]!=null?townNear(r[3]):null,tz=t?t[6]:-8;return row({title:t?`Near ${esc(t[0])}, ${t[1]}`:`${r[1].toFixed(3)}, ${r[2].toFixed(3)}`,val:`${fD(r[0],tz).slice(0,3)} ${fT(r[0],tz)}`,chev:false})}).join('')}</div>`}
 const autoURL=()=>`${location.origin}/api/checkin?trip=${encodeURIComponent(TRIP_ID)}&key=${encodeURIComponent(KEY)}&lat=LAT&lon=LON`;
 function sheetAuto(){const g=S.gps&&S.gps.src==='auto'?S.gps:null;
   openSheet('Automatic check-ins',`<p style="margin-top:0">Her iPhone can send its location on its own, whenever Maps opens or closes, it plugs in, or it connects to the van. No need to open this app.</p>
-  <div class="group">${row({title:'Last automatic check-in',val:g?ago(g.t):'None yet',chev:false})}</div>
+  <div class="group">${row({title:'Last automatic check-in',val:g?ago(g.t):'None yet',chev:false})}${autoTryRow()}</div>${autoHistory()}
   <div class="sec">1 · Make the shortcut (once, about 2 minutes)</div>
   <ol class="steps"><li>Open the <b>Shortcuts</b> app, go to the <b>Shortcuts</b> tab and tap <b>+</b>.</li>
   <li>Tap <b>Add Action</b>, search <b>Get Current Location</b> and tap it.</li>
@@ -546,7 +549,7 @@ function sheetAuto(){const g=S.gps&&S.gps.src==='auto'?S.gps:null;
   <li><b>Charger</b>: tick <b>Is Connected</b> and <b>Is Disconnected</b>.</li>
   <li><b>Bluetooth</b> (pick the van's stereo) or <b>CarPlay</b>: tick <b>Connects</b> and <b>Disconnects</b>.</li>
   <li>Optional backup, <b>Time of Day</b>: 9 AM, <b>Daily</b>. Repeat for noon, 3 PM and 6 PM.</li></ol>
-  <p class="foot">The server ignores check-ins less than 2 minutes apart, and while she's "Done for the night" it ignores ones that haven't moved for 3 hours, so extra triggers never cause trouble. The link includes the trip passphrase, so keep it on her phone only.</p>`)}
+  <p class="foot">This screen refreshes on its own. The server ignores check-ins less than 2 minutes apart, and while she's "Done for the night" it ignores ones that haven't moved for 3 hours, so extra triggers never cause trouble. The link includes the trip passphrase, so keep it on her phone only.</p>`,sheetAuto)}
 
 // ---------- add to Home Screen ----------
 const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
@@ -597,7 +600,7 @@ async function pull(){if(!KEY||busy)return;
   try{const r=await api(`state?since=${SY.at||0}`);online=true;if(r.status===204){syncStat();return}const d=await r.json();
     if(!d.json){SY={at:0,base:{}};push();return}
     const local=SY.base==null?{}:diff(SY.base,S),prevSY=SY;SY={at:d.at,base:d.json};const nx=fix(merge(d.json,local));
-    if(!same(nx,S)){if(mode||document.activeElement&&document.activeElement.matches('input')){deferred=true;SY={...prevSY,at:0};return}else{const old=S.route;S=nx;rkey='';if(S.route!==old){base();focusVan()}else{drawAlts()}update(true)}}
+    if(!same(nx,S)){if(mode||document.activeElement&&document.activeElement.matches('input')){deferred=true;SY={...prevSY,at:0};return}else{const old=S.route;S=nx;rkey='';if(S.route!==old){base();focusVan()}else{drawAlts()}update(true);refreshSheet()}}
     persist();if(Object.keys(local).length||again){again=false;push()}}catch(e){if(e.message!=='auth')online=false}
   syncStat()}
 let pollT=null;
@@ -611,7 +614,7 @@ let Q=LS.get(TRIP_ID+':queue',[]),TRAIL=LS.get(TRIP_ID+':trail',[]),qBusy=false;
 function sendPos(p){Q.push(p);LS.set(TRIP_ID+':queue',Q.slice(-2000));addTrail([[p.t,p.lat,p.lon,p.mile]]);flushQ()}
 async function flushQ(){if(!KEY||qBusy||!Q.length)return;qBusy=true;const b=Q.slice(0,300);
   try{await api('pos',{method:'POST',body:JSON.stringify(b)});Q=Q.slice(b.length);LS.set(TRIP_ID+':queue',Q)}catch(e){}finally{qBusy=false}}
-function addTrail(rows){const seen=new Set(TRAIL.map(r=>r[0]));let add=0;for(const r of rows)if(!seen.has(r[0])){TRAIL.push(r);add++}if(add){TRAIL.sort((a,b)=>a[0]-b[0]);if(TRAIL.length>6000)TRAIL=TRAIL.slice(-6000);LS.set(TRIP_ID+':trail',TRAIL);drawTrail()}}
+function addTrail(rows){const idx=new Map(TRAIL.map((r,i)=>[r[0],i]));let add=0;for(const r of rows){const i=idx.get(r[0]);if(i==null){TRAIL.push(r);add++}else if(r[4]&&!TRAIL[i][4]){TRAIL[i]=r;add++}}if(add){TRAIL.sort((a,b)=>a[0]-b[0]);if(TRAIL.length>6000)TRAIL=TRAIL.slice(-6000);LS.set(TRIP_ID+':trail',TRAIL);drawTrail();refreshSheet()}}
 async function pullTrail(){if(!KEY)return;try{const last=TRAIL.length?TRAIL[TRAIL.length-1][0]:0;const rows=await (await api(`trail?since=${Math.max(0,last-6*H)}`)).json();addTrail(rows)}catch(e){}}
 setInterval(()=>{if(KEY&&document.visibilityState==='visible')pullTrail()},60e3);
 function drawTrail(){const g=G.tr;if(!g)return;g.innerHTML='';if(!S.show.trail||TRAIL.length<2)return;

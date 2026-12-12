@@ -153,8 +153,8 @@ export async function onRequest({ request, env, params }) {
     return json({ ok: true, n: list.length });
   }
   if (route === 'trail' && M === 'GET') {
-    const { results } = await env.DB.prepare('SELECT t, lat, lon, mile FROM pos WHERE trip = ? AND t > ? ORDER BY t LIMIT 5000').bind(trip, since).all();
-    return json(results.map((r) => [r.t, r.lat, r.lon, r.mile]));
+    const { results } = await env.DB.prepare('SELECT t, lat, lon, mile, src FROM pos WHERE trip = ? AND t > ? ORDER BY t LIMIT 5000').bind(trip, since).all();
+    return json(results.map((r) => [r.t, r.lat, r.lon, r.mile, r.src]));
   }
   if (route === 'posts' && M === 'GET') {
     const { results } = await env.DB.prepare(`SELECT ${POST_COLS} FROM posts WHERE trip = ? AND t > ? ORDER BY t DESC LIMIT 500`).bind(trip, since).all();
@@ -219,7 +219,8 @@ const townNear = (r, m) => r.towns.reduce((b, t) => (Math.abs(t[2] - m) < Math.a
 async function checkin({ env, request, url, trip, getState, body }) {
   let lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
   if (body && isFinite(body.lat) && isFinite(body.lon)) { lat = Number(body.lat); lon = Number(body.lon); }
-  if (!(isFinite(lat) && isFinite(lon)) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return json({ error: 'expected lat and lon' }, 400);
+  const note = async (res) => { const c = await getState(); const nx = merge(c.json || {}, { autoTry: { t: Date.now(), res } }); await env.DB.prepare('INSERT INTO state (trip, json, at) VALUES (?, ?, ?) ON CONFLICT(trip) DO UPDATE SET json = excluded.json, at = excluded.at').bind(trip, JSON.stringify(nx), Math.max(Date.now(), c.at + 1)).run(); };
+  if (!(isFinite(lat) && isFinite(lon)) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) { await note('no-location'); return json({ error: 'expected lat and lon' }, 400); }
   if (!tripCache[trip]) {
     if (!env.ASSETS) return json({ error: 'static assets binding is missing' }, 500);
     const r = await env.ASSETS.fetch(new Request(new URL(`/trips/${encodeURIComponent(trip)}.json`, request.url)));
@@ -229,8 +230,8 @@ async function checkin({ env, request, url, trip, getState, body }) {
   const T = tripCache[trip], cur = await getState(), st = cur.json || {}, now = Date.now();
   const last = st.gps && st.gps.t ? st.gps : null, lastT = Math.max(st.posAt || 0, last ? last.t : 0);
   const movedMi = last ? hav(lon, lat, last.lon, last.lat) : Infinity;
-  if (now - lastT < CHECKIN_MIN_GAP) return json({ ok: true, skipped: 'too soon' });
-  if (st.status && st.status.k === 'night' && movedMi < 0.5 && now - lastT < NIGHT_GAP) return json({ ok: true, skipped: 'parked for the night' });
+  if (now - lastT < CHECKIN_MIN_GAP) { await note('too-soon'); return json({ ok: true, skipped: 'too soon' }); }
+  if (st.status && st.status.k === 'night' && movedMi < 0.5 && now - lastT < NIGHT_GAP) { await note('parked'); return json({ ok: true, skipped: 'parked for the night' }); }
 
   // Which route: the current one unless the spot is clearly on another.
   let key = T.routes[st.route] ? st.route : T.default, snap = snapTo(T.routes[key], lon, lat);
@@ -240,7 +241,7 @@ async function checkin({ env, request, url, trip, getState, body }) {
   const hours = last ? (now - last.t) / 3600e3 : 0, v = last && hours > 0.02 && hours < 3 ? movedMi / hours : null, spd = v != null && v < 100 ? v : null;   // ignore impossible speeds
   const driving = spd != null ? spd > 8 : !!st.drv;
 
-  const patch = { route: key, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
+  const patch = { autoTry: { t: now, res: 'ok' }, route: key, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
   const next = merge(st, patch), at = Math.max(now, cur.at + 1);
   const stmts = [
     env.DB.prepare('INSERT INTO state (trip, json, at) VALUES (?, ?, ?) ON CONFLICT(trip) DO UPDATE SET json = excluded.json, at = excluded.at').bind(trip, JSON.stringify(next), at),

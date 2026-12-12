@@ -84,6 +84,7 @@ export async function onRequest({ request, env, params }) {
 
   if (route === 'ping') return json({ ok: true, role });
   if (route === 'checkin' && team) return checkin({ env, request, url, trip, getState, body });
+  if (route === 'places' && team && M === 'POST') return places(body);
 
   // ---- family + team
   if (route === 'photo' && M === 'GET') {
@@ -262,4 +263,32 @@ async function checkin({ env, request, url, trip, getState, body }) {
   await env.DB.batch(stmts);
   const t = townNear(r, mile);
   return json({ ok: true, mile, near: `${t[0]}, ${t[1]}`, offRouteMiles: Math.round(snap.off), driving });
+}
+
+// ---- nearby places: OpenStreetMap's Overpass API, asked from Cloudflare (shared cache, time limits, logged)
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function places(body) {
+  const q = body && typeof body.q === 'string' ? body.q : '';
+  if (!q || q.length > 6000 || !/^\[out:json\]/.test(q) || /out\s+(body|geom|meta|skel)/.test(q)) return json({ error: 'bad query' }, 400);
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const cache = typeof caches !== 'undefined' ? caches.default : null, ck = new Request('https://cache.roofoos/places/' + hash);
+  if (cache) { const hit = await cache.match(ck); if (hit) return hit; }
+  const tried = [], t0 = Date.now();
+  for (const u of OVERPASS) {
+    if (Date.now() - t0 > 22000) break;
+    const host = new URL(u).host;
+    try {
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'RoofoosTravel/1.0 (github.com/DrWooodz/RoofoosTravel)', accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+      if (!r.ok) { tried.push(`${host} ${r.status}`); continue; }
+      const j = await r.json().catch(() => null);
+      if (!j) { tried.push(`${host} sent no JSON`); continue; }
+      if (j.remark && /error|timed out|out of memory|rate/i.test(j.remark)) { tried.push(`${host}: ${String(j.remark).slice(0, 80)}`); continue; }
+      const els = (j.elements || []).map((e) => ({ type: e.type, id: e.id, lat: e.lat, lon: e.lon, center: e.center, tags: e.tags }));
+      const res = new Response(JSON.stringify({ elements: els, via: host }), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${els.length ? 7 * 86400 : 3600}` } });
+      if (cache) await cache.put(ck, res.clone()).catch(() => {});
+      return res;
+    } catch (e) { tried.push(`${host} ${e && e.name === 'TimeoutError' ? 'timed out' : (e && e.message || e)}`.slice(0, 90)); }
+  }
+  console.log('places failed', tried.join('; '));
+  return json({ error: tried.join('; ') || 'no answer' }, 502);
 }

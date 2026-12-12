@@ -246,6 +246,7 @@ function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhe
 function renderMore(){if(document.activeElement&&document.activeElement.closest('#moreBody input'))return;$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
     <div class="row"><span class="rt"><b>Used by</b></span><div style="width:190px">${segc('role',[['driver','Driver'],['copilot','Co-pilot']],ROLE)}</div></div>
     <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div>
+    <button class="row chev" data-act="install"><span class="rt"><b>Add to Home Screen</b><small>Opens full screen, like an app</small></span><span class="rv">${installed()?'Installed':''}</span></button>
     <button class="row chev" data-act="auto"><span class="rt"><b>Automatic check-ins</b><small>Her iPhone sends its location when Maps opens, it charges, or it connects to the van</small></span><span class="rv">${S.gps&&S.gps.src==='auto'?ago(S.gps.t):'Set up'}</span></button></div>
   <div class="sec">Names</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
   <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row chev" data-act="sharefam"><span class="rt blue">Share with family…</span></button></div>
@@ -349,6 +350,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'share':S.share=v;save();update();refreshSheet();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
     case'sharefam':sheetShare();break;case'famcopy':famCopy();break;case'famshare':famShare();break;case'diag':copyDiag();break;
     case'help':sheetHelp();break;
+    case'install':if(INSTALL&&b.closest('#sheet')){INSTALL.prompt();INSTALL.userChoice.finally(()=>{INSTALL=null;closeSheet();renderMore()})}else sheetInstall();break;
     case'auto':sheetAuto();break;case'autocopy':(async()=>{try{await navigator.clipboard.writeText($('autoUrl').value);toast('Link copied. Paste it into Get Contents of URL.')}catch(e){$('autoUrl').select();toast('Select the link and copy it.')}})();break;
     case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
     case'route':setRoute(v);break;
@@ -503,7 +505,7 @@ const HELP={
   ['road','#636366','Share with family','Overview › Share with family: one link for everyone, view-only.','home']]};
 function sheetHelp(){const L=HELP[ROLE==='driver'?'driver':'copilot'];
   openSheet(ROLE==='driver'?'What you can do':'How it works',`<div class="group">${L.map(([ic,c,t,d,go])=>row({icon:icn(ic,c),title:t,sub:d,go})).join('')}</div>
-  <p class="foot">${ROLE==='driver'?'No signal? Check-ins, statuses and notes are saved and sent when you\'re back online. Add the app to your Home Screen from Safari\'s Share menu so it opens like an app.':'Everything you change here shows up on her phone within about 10 seconds.'}</p>`);LS.set('helpSeen',true)}
+  <p class="foot">${ROLE==='driver'?'No signal? Check-ins, statuses and notes are saved and sent when you\'re back online. Settings › Add to Home Screen puts it on your Home Screen like an app.':'Everything you change here shows up on her phone within about 10 seconds.'}</p>`);LS.set('helpSeen',true)}
 
 // ---------- share with family ----------
 let FAMKEY=null;
@@ -543,6 +545,17 @@ function sheetAuto(){const g=S.gps&&S.gps.src==='auto'?S.gps:null;
   <li><b>Bluetooth</b> (pick the van's stereo) or <b>CarPlay</b>: tick <b>Connects</b> and <b>Disconnects</b>.</li>
   <li>Optional backup, <b>Time of Day</b>: 9 AM, <b>Daily</b>. Repeat for noon, 3 PM and 6 PM.</li></ol>
   <p class="foot">The server ignores check-ins less than 2 minutes apart, and while she's "Done for the night" it ignores ones that haven't moved for 3 hours, so extra triggers never cause trouble. The link includes the trip passphrase, so keep it on her phone only.</p>`)}
+
+// ---------- add to Home Screen ----------
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let INSTALL=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();INSTALL=e;if(TAB==='more')renderMore()});
+function sheetInstall(){const iosSteps=`<ol class="steps"><li>Open this page in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow, at the bottom or next to the address).</li><li>Scroll down and tap <b>Add to Home Screen</b>. If you see <b>Open as Web App</b>, leave it on.</li><li>Tap <b>Add</b>. The yellow van icon appears on your Home Screen.</li></ol>`;
+  const andSteps=`<ol class="steps"><li>Open this page in <b>Chrome</b>.</li><li>Tap <b>⋮</b> at the top right.</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.</li></ol>`;
+  openSheet('Add to Home Screen',installed()?'<p style="margin-top:0">You\'re using the Home Screen app already. Nothing to do.</p>':`<p style="margin-top:0">Put Roofoos on your Home Screen so it opens full screen like an app, without the browser bars.</p>
+  ${INSTALL?'<button class="btn fill big" data-act="install" style="width:100%">Install</button>':isIOS?iosSteps:andSteps}
+  <div class="sec">The first time you open it from the icon</div><ol class="steps"><li>Enter the trip passphrase again. The Home Screen app keeps its own sign-in, separate from the browser.</li><li>Pick driver or co-pilot again, and allow location when asked.</li><li>From then on, use the icon instead of the browser tab.</li></ol>
+  ${INSTALL?'':`<details class="fine"><summary>${isIOS?'Steps for Android':'Steps for iPhone'}</summary>${isIOS?andSteps:iosSteps}</details>`}`)}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');

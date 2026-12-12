@@ -615,24 +615,25 @@ const NPX=Object.fromEntries(NPC.map(c=>[c[0],c]));
 // OpenStreetMap tags most chains with a brand; this list catches the ones that aren't tagged.
 const CHAINS=/^(starbucks|dunkin|dutch bros|peet'?s|tim hortons|caribou|scooter'?s|biggby|black rifle|mcdonald'?s|barnes ?(&|and) ?noble|books-a-million|half price books|goodwill|salvation army|savers|value village|deseret industries|america'?s thrift|love'?s|pilot|flying j|ta\b|ta travel|petro|chevron|shell|arco|maverik|sinclair|conoco|phillips 66|exxon|mobil|valero|76\b|kum ?& ?go|casey'?s|quiktrip|circle k|speedway|sapp bros|kwik trip|buc-?ee'?s|7-eleven|bp\b|marathon|sunoco|murphy usa|costco|walmart|sam'?s club|safeway|kroger|loaf ?'?n'? ?jug|allsup'?s|holiday stationstores?)/i;
 const isChain=t=>!!(t.brand||t['brand:wikidata'])||CHAINS.test(t.name||'')||CHAINS.test(t.operator||'');
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'],NPCHUNK=60,npMem={};
-let NPCAT=LS.get('npcat',null),NP={key:'',list:[],loading:false,err:false};
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'],NPCHUNK=60,npMem={};
+try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith('roofoos:np:'))localStorage.removeItem(k)}}catch(e){}
+let NPCAT=LS.get('npcat',null),NP={key:'',list:[],loading:false,err:false},NPERR='',NPRAW=0;
 const keepTags=t=>{const o={};for(const k of['name','brand','brand:wikidata','operator','opening_hours','website','contact:website','phone','contact:phone','addr:city','highway','amenity','shop','access'])if(t[k])o[k]=String(t[k]).slice(0,160);return o};
 function npRange(){const m=S.mile[S.route],end=total(),b0=REC.out[0],b1=TREC.out[0];const to=S.np.range==='tonight'?(b0?b0.t[2]:m+150):S.np.range==='tomorrow'?(b1?b1.t[2]:b0?b0.t[2]:m+300):m+300;return[Math.max(0,m-3),Math.min(end,Math.max(to,m+40))]}
-async function npChunk(cat,ci,rad){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;if(npMem[k])return npMem[k];const c=LS.get('np:'+k,null);if(c&&Date.now()-c.t<7*D)return npMem[k]=c.els;
+async function npChunk(cat,ci,rad){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;if(npMem[k])return npMem[k];const c=LS.get('np2:'+k,null);if(c&&Date.now()-c.t<(c.els.length?7*D:H))return npMem[k]=c.els;
   const pts=[];for(let x=ci*NPCHUNK;x<=(ci+1)*NPCHUNK+2;x+=3)pts.push(ptAt(Math.min(x,total())));
   const line=pts.map(p=>`${p[1].toFixed(4)},${p[0].toFixed(4)}`).join(','),r=Math.round(rad*1609);
-  const q=`[out:json][timeout:25];(${NPX[cat][4].map(f=>`nwr(around:${r},${line})${f};`).join('')});out center tags 400;`;let err;
-  for(const u of OVERPASS){try{const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'content-type':'application/x-www-form-urlencoded'}});if(!res.ok)throw new Error('http '+res.status);
-    const j=await res.json(),els=(j.elements||[]).map(e=>({id:e.type[0]+e.id,lat:e.lat!=null?e.lat:e.center&&e.center.lat,lon:e.lon!=null?e.lon:e.center&&e.center.lon,tg:keepTags(e.tags||{})})).filter(e=>e.lat!=null);
-    LS.set('np:'+k,{t:Date.now(),els});return npMem[k]=els}catch(e){err=e}}throw err}
+  const q=`[out:json][timeout:25];(${NPX[cat][4].map(f=>`nwr(around:${r},${line})${f};`).join('')});out tags center 300;`;let err;
+  for(const u of OVERPASS){try{const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'content-type':'application/x-www-form-urlencoded'}});if(!res.ok)throw new Error(`${new URL(u).host} answered ${res.status}${res.status===429?' (busy)':res.status===504?' (timed out)':''}`);
+    const j=await res.json();if(j.remark&&/error|timed out|out of memory/i.test(j.remark))throw new Error(`${new URL(u).host}: ${j.remark.slice(0,120)}`);const els=(j.elements||[]).map(e=>({id:e.type[0]+e.id,lat:e.lat!=null?e.lat:e.center&&e.center.lat,lon:e.lon!=null?e.lon:e.center&&e.center.lon,tg:keepTags(e.tags||{})})).filter(e=>e.lat!=null);
+    LS.set('np2:'+k,{t:Date.now(),els});return npMem[k]=els}catch(e){err=e}}throw err}
 async function npLoad(force){if(!NPCAT){NP={key:'',list:[],loading:false,err:false};return}
   const cat=NPCAT,[a,b]=npRange(),rad=S.np.detour,key=[S.route,cat,Math.floor(a/20),Math.round(b/20),rad,S.np.chains].join('|');
   if(!force&&key===NP.key&&!NP.err)return;if(NP.loading&&NP.key===key&&!force)return;
   NP={key,list:NP.list&&NP.cat===cat?NP.list:[],cat,loading:true,err:false};renderMapBits();
   try{const cis=[];for(let ci=Math.floor(a/NPCHUNK);ci<=Math.floor(b/NPCHUNK);ci++)cis.push(ci);
-    if(force)for(const ci of cis){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;delete npMem[k];LS.del('np:'+k)}
-    let els=[];for(const ci of cis)els=els.concat(await npChunk(cat,ci,rad));
+    if(force)for(const ci of cis){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;delete npMem[k];LS.del('np2:'+k)}
+    let els=[];for(const ci of cis)els=els.concat(await npChunk(cat,ci,rad));NPERR='';NPRAW=els.length;
     const seen=new Set(),out=[];
     for(const e of els){if(seen.has(e.id))continue;seen.add(e.id);const t=e.tg;if(t.access==='private')continue;
       const name=t.name||(cat==='rest'?(t.highway==='rest_area'?'Rest area':t.highway==='services'?'Service plaza':'Public restroom'):'');if(!name)continue;
@@ -641,13 +642,13 @@ async function npLoad(force){if(!NPCAT){NP={key:'',list:[],loading:false,err:fal
     const seg=x=>Math.floor(x.mile/25),local=new Set(out.filter(x=>!x.chain).map(seg));
     const list=out.filter(x=>!x.chain||S.np.chains==='all'||(S.np.chains==='prefer'&&!local.has(seg(x)))).sort((p,q)=>p.mile-q.mile);
     if(NPCAT===cat)NP={key,list,cat,loading:false,err:false}}
-  catch(e){if(NPCAT===cat)NP={key:'',list:[],cat,loading:false,err:true}}
+  catch(e){NPERR=String(e&&e.message||e);if(NPCAT===cat)NP={key:'',list:[],cat,loading:false,err:true}}
   renderMapBits();drawOverlay();refreshSheet()}
 function npTitle(){const c=NPX[NPCAT];return c?`${c[2]} ${c[1]}`:''}
 const RANGE_TXT={tonight:'through tonight\'s stop',tomorrow:'through tomorrow\'s stop','300':'for the next 300 miles'};
 function sheetNP(){const c=NPX[NPCAT];if(!c)return;const m=S.mile[S.route];
   openSheet(`${c[2]} ${c[1]} along the way`,`<p style="margin-top:0">Within ${S.np.detour} mi of the route, ${RANGE_TXT[S.np.range]||''}. ${S.np.chains==='local'?'Local places only.':S.np.chains==='prefer'?'Local places first; chains only where there\'s nothing local nearby.':'Local places and chains.'}</p>
-  ${NP.loading?'<p>Searching…</p>':NP.err?'<p>Couldn\'t reach OpenStreetMap right now. Try Refresh in a moment.</p>':NP.list.length?`<div class="group">${NP.list.map((x,i)=>row({icon:`<span class="emo" style="font-size:22px">${c[2]}</span>`,title:`${esc(x.name)} <span class="tag ${x.chain?'':'green'}">${x.chain?'Chain':'Local'}</span>`,sub:`${x.mile-m<1?'Here':`In ${num(x.mile-m)} mi`} · ${x.off<.3?'right on the route':`${x.off.toFixed(1)} mi off`} · near ${esc(townNear(x.mile)[0])}${x.tg.opening_hours?` · ${esc(x.tg.opening_hours.slice(0,40))}`:''}`,act:'npone',arg:i})).join('')}</div>`:'<p>Nothing found. Try a wider distance in the options.</p>'}
+  ${NP.loading?'<p>Searching…</p>':NP.err?`<p>Couldn't reach OpenStreetMap right now. Try Refresh in a moment.</p><p class="foot">Details: ${esc(NPERR||'no connection')}</p>`:NP.list.length?`<div class="group">${NP.list.map((x,i)=>row({icon:`<span class="emo" style="font-size:22px">${c[2]}</span>`,title:`${esc(x.name)} <span class="tag ${x.chain?'':'green'}">${x.chain?'Chain':'Local'}</span>`,sub:`${x.mile-m<1?'Here':`In ${num(x.mile-m)} mi`} · ${x.off<.3?'right on the route':`${x.off.toFixed(1)} mi off`} · near ${esc(townNear(x.mile)[0])}${x.tg.opening_hours?` · ${esc(x.tg.opening_hours.slice(0,40))}`:''}`,act:'npone',arg:i})).join('')}</div>`:`<p>Nothing found. Try a wider distance in the options.</p><p class="foot">OpenStreetMap returned ${NPRAW} place${NPRAW===1?'':'s'} near the route before filtering.</p>`}
   <div class="btns"><button class="btn" data-act="nprefresh">Refresh</button><button class="btn" data-go="more">Search options</button></div><p class="foot">From OpenStreetMap. Small or new places can be missing, and hours aren't always listed.</p>`,sheetNP)}
 function sheetNPOne(i){const x=NP.list[+i];if(!x)return;const c=NPX[NPCAT],m=S.mile[S.route],t=x.tg,web=t.website||t['contact:website'],ph=t.phone||t['contact:phone'];
   openSheet(x.name,`<p style="margin-top:0"><span class="tag ${x.chain?'':'green'}">${x.chain?'Chain':'Local'}</span> ${c[1]}${t['addr:city']?` in ${esc(t['addr:city'])}`:` near ${esc(townNear(x.mile)[0])}`}</p>

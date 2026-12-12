@@ -29,3 +29,9 @@ For a new trip, edit the waypoint and allowed-highway lists in `route.py`, the t
 ```
 
 Natural Earth lines run a few percent long; the SF trip scales each route's miles to the real road distance.
+
+## Nearby places
+
+`python3 tools/places.py <trip id>` downloads gas, coffee, books, thrift and restroom places within 10 miles of every
+route from OpenStreetMap and writes `public/data/places-<trip id>.json` (10-30 minutes; it pauses between requests).
+When that file exists the app uses it and never searches live; without it the app searches OpenStreetMap as you go.

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Download gas, coffee, books, thrift and restroom places along a trip's routes from OpenStreetMap
+(Overpass API) and save them as public/data/places-<trip>.json, so the app never has to search live.
+
+    python3 tools/places.py sf-siouxfalls
+
+No dependencies. Slow on purpose (pauses between requests, retries busy servers), takes 10-30 minutes.
+Runs from the "Nearby places data" GitHub Action; the app falls back to a live search if the file is missing.
+"""
+import json, math, sys, time, urllib.parse, urllib.request
+
+TRIP = sys.argv[1] if len(sys.argv) > 1 else 'sf-siouxfalls'
+CORRIDOR = 10.3            # miles each side of the route (the app's widest "detour" option is 10)
+CELL = 0.25                # degrees; the route corridor is covered with cells this size
+BATCH = 12                 # cells per request
+MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+           'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+FILTERS = ['["amenity"~"^(fuel|cafe|toilets)$"]', '["shop"~"^(books|second_hand|charity)$"]', '["highway"~"^(rest_area|services)$"]']
+KEEP = ['name', 'brand', 'brand:wikidata', 'operator', 'opening_hours', 'website', 'contact:website', 'phone',
+        'contact:phone', 'addr:city', 'highway', 'amenity', 'shop', 'access']
+
+
+def cat_of(t):
+    a, s, h = t.get('amenity'), t.get('shop'), t.get('highway')
+    if a == 'fuel': return 'gas'
+    if a == 'cafe': return 'coffee'
+    if s == 'books': return 'books'
+    if s in ('second_hand', 'charity'): return 'thrift'
+    if a == 'toilets' or h in ('rest_area', 'services'): return 'rest'
+    return None
+
+
+def miles(lon1, lat1, lon2, lat2):
+    p = math.pi / 180
+    a = math.sin((lat2 - lat1) * p / 2) ** 2 + math.cos(lat1 * p) * math.cos(lat2 * p) * math.sin((lon2 - lon1) * p / 2) ** 2
+    return 7917.6 * math.asin(math.sqrt(a))
+
+
+def densify(line, step=0.5):
+    out = [tuple(line[0])]
+    for (x1, y1), (x2, y2) in zip(line, line[1:]):
+        n = max(1, int(miles(x1, y1, x2, y2) / step))
+        out += [(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n) for i in range(1, n + 1)]
+    return out
+
+
+def ask(q):
+    body = urllib.parse.urlencode({'data': q}).encode()
+    for attempt in range(8):
+        u = MIRRORS[attempt % len(MIRRORS)]
+        try:
+            req = urllib.request.Request(u, data=body, headers={'User-Agent': 'RoofoosTravel/1.0 (github.com/DrWooodz/RoofoosTravel)'})
+            with urllib.request.urlopen(req, timeout=200) as r:
+                j = json.load(r)
+            if j.get('remark') and any(w in j['remark'].lower() for w in ('error', 'timed out', 'out of memory')):
+                raise RuntimeError(j['remark'][:120])
+            return j.get('elements', [])
+        except Exception as e:
+            wait = 10 * (attempt + 1)
+            print(f'  {urllib.parse.urlparse(u).netloc}: {str(e)[:120]} - waiting {wait}s', flush=True)
+            time.sleep(wait)
+    raise SystemExit('Overpass kept failing; try again later.')
+
+
+def main():
+    trip = json.load(open(f'public/trips/{TRIP}.json'))
+    lines = {k: densify(r['line']) for k, r in trip['routes'].items()}
+    # cells covering every route's corridor, in route order so each request is one compact stretch
+    cells, seen = [], set()
+    pad_lat = CORRIDOR / 69 + 0.01
+    for pts in lines.values():
+        for lon, lat in pts[::4]:
+            pad_lon = pad_lat / math.cos(lat * math.pi / 180)
+            for la in (lat - pad_lat, lat, lat + pad_lat):
+                for lo in (lon - pad_lon, lon, lon + pad_lon):
+                    c = (math.floor(la / CELL), math.floor(lo / CELL))
+                    if c not in seen: seen.add(c); cells.append(c)
+    print(f'{len(cells)} cells, {math.ceil(len(cells) / BATCH)} requests', flush=True)
+    found = {}
+    for i in range(0, len(cells), BATCH):
+        part = cells[i:i + BATCH]
+        stm = ''.join(f'nwr{f}({a * CELL},{o * CELL},{(a + 1) * CELL},{(o + 1) * CELL});' for a, o in part for f in FILTERS)
+        els = ask(f'[out:json][timeout:180];({stm});out tags center;')
+        for e in els:
+            lat, lon = e.get('lat', (e.get('center') or {}).get('lat')), e.get('lon', (e.get('center') or {}).get('lon'))
+            t = e.get('tags') or {}
+            if lat is None or not cat_of(t): continue
+            found[e['type'][0] + str(e['id'])] = (round(lat, 5), round(lon, 5), {k: str(t[k])[:120] for k in KEEP if k in t})
+        print(f'  {i // BATCH + 1}: {len(els)} places, {len(found)} total', flush=True)
+        time.sleep(4)
+    # keep only what's within the corridor of some route (grid lookup of route points)
+    grid = {}
+    for pts in lines.values():
+        for lon, lat in pts: grid.setdefault((round(lat * 4), round(lon * 4)), []).append((lon, lat))
+    out = {c: [] for c in ('gas', 'coffee', 'books', 'thrift', 'rest')}
+    for pid, (lat, lon, tg) in found.items():
+        ga, go = round(lat * 4), round(lon * 4)
+        near = min((miles(lon, lat, x, y) for da in (-1, 0, 1) for do in (-1, 0, 1) for x, y in grid.get((ga + da, go + do), [])), default=99)
+        if near <= CORRIDOR: out[cat_of(tg)].append([pid, lat, lon, tg])
+    for v in out.values(): v.sort(key=lambda p: p[0])
+    res = {'trip': TRIP, 'made': time.strftime('%Y-%m-%d'), 'corridor': CORRIDOR, 'cats': out}
+    with open(f'public/data/places-{TRIP}.json', 'w') as f: json.dump(res, f, separators=(',', ':'), ensure_ascii=False)
+    print({k: len(v) for k, v in out.items()})
+
+
+if __name__ == '__main__':
+    main()

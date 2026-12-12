@@ -1,0 +1,25 @@
+# Downloads gas, coffee, books, thrift and restroom places along each trip's routes from OpenStreetMap and
+# commits them as public/data/places-<trip>.json, so the app shows them instantly and offline.
+# Run it from the Actions tab ("Run workflow"); it also refreshes itself every Monday.
+name: Nearby places data
+on:
+  workflow_dispatch:
+    inputs:
+      trip: { description: 'Trip id', default: 'sf-siouxfalls', required: true }
+  schedule:
+    - cron: '17 9 * * 1'
+permissions:
+  contents: write
+concurrency: places
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/places.py "${{ github.event.inputs.trip || 'sf-siouxfalls' }}"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
+          git add public/data/places-*.json
+          git diff --cached --quiet || (git commit -m "Update nearby places data" && git push)

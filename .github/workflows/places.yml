@@ -1,6 +1,7 @@
 # Downloads gas, coffee, books, thrift and restroom places along each trip's routes from OpenStreetMap and
 # commits them as public/data/places-<trip>.json, so the app shows them instantly and offline.
-# Run it from the Actions tab ("Run workflow"); it also refreshes itself every Monday.
+# OpenStreetMap limits how much one computer may ask, so 8 computers each download a part, then one merges.
+# Run it from the Actions tab ("Run workflow"). If a part fails, open the run and use "Re-run failed jobs".
 name: Nearby places data
 on:
   workflow_dispatch:
@@ -11,15 +12,33 @@ on:
 permissions:
   contents: write
 concurrency: places
+env:
+  TRIP: ${{ github.event.inputs.trip || 'sf-siouxfalls' }}
 jobs:
-  build:
+  part:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/places.py "${{ github.event.inputs.trip || 'sf-siouxfalls' }}"
+      - run: python3 tools/places.py "$TRIP" ${{ matrix.part }}/8
+      - uses: actions/upload-artifact@v4
+        with: { name: 'part-${{ matrix.part }}', path: 'work/part-${{ matrix.part }}.json', retention-days: 3 }
+  merge:
+    needs: part
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'part-*', path: work, merge-multiple: true }
+      - run: python3 tools/places.py "$TRIP" merge
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
           git add public/data/places-*.json
-          git diff --cached --quiet || (git commit -m "Update nearby places data" && git push)
+          git diff --cached --quiet && exit 0
+          git commit -m "Update nearby places data"
+          git pull --rebase && git push

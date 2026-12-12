@@ -137,7 +137,7 @@ function snap(x,y){const r=R();let best=[1e18,0];for(let i=1;i<r.line.length;i++
 // pointer: van drag, pan, pinch
 const pts=new Map();let mode=null,last=null,pinch=null;
 svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
-  if(pts.size===1)mode=e.target.closest('#van')?'van':'pan';else if(pts.size===2){mode='pinch';const[a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),vb:{...vb},c:toMap((a[0]+b[0])/2,(a[1]+b[1])/2)}}
+  if(pts.size===1)mode=e.target.closest('#van')&&isDriver()?'van':'pan';else if(pts.size===2){mode='pinch';const[a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),vb:{...vb},c:toMap((a[0]+b[0])/2,(a[1]+b[1])/2)}}
   last=[e.clientX,e.clientY];svg.classList.add('drag')});
 svg.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(mode==='van'){const[x,y]=toMap(e.clientX,e.clientY);S.mile[S.route]=Math.round(snap(x,y));update(false)}
@@ -211,10 +211,10 @@ function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',p
   $('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>${driverLine()}
       <div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div><div class="progl"><span>${num(I.m)} mi driven</span><span>${num(I.left)} mi · ${fDur(miToMin(I.left))} to go</span></div>
-      <div class="btns"><button class="btn" data-go="map">Map</button><button class="btn" data-act="setloc">Set location</button></div></div>
+      <div class="btns"><button class="btn" data-go="map">Open map</button></div></div>
     <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('driver'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`}
 function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
-  const n=placesList().length;$('mbottom').innerHTML=`${ROLE==='driver'?'<button class="pill fill" data-act="gpsNow">Update location</button>':'<button class="pill" data-act="setloc">Set location</button>'}${S.show.poi&&n?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
+  const n=placesList().length;if(isDriver())$('where').dataset.act='setloc';else $('where').removeAttribute('data-act');$('mbottom').innerHTML=`${isDriver()?'<button class="pill fill" data-act="gpsNow">Update location</button>':''}${S.show.poi&&n?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
   $('zvan').classList.toggle('on',FOLLOW)}
 function stopRows(){return REC.out.map((o,i)=>{const t=o.t;return row({title:`${esc(t[0])}, ${t[1]} <span class="tag ${i?'':'green'}">${esc(o.k)}</span>`,sub:`${num(o.mi)} mi · ${fDur(o.tot)} · ~${fT(o.arr,t[6])} if leaving now`,extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)}</span>`,act:'stop',arg:i})}).join('')}
 function hazRows(m,toMi){const hzs=R().hz.filter(h=>h[0]<toMi&&h[1]>m),hi=hzs.filter(h=>h[2]==2||h[3]==2||h[4]==2),lo=hzs.length-hi.length;
@@ -251,6 +251,7 @@ function renderMore(){if(document.activeElement&&document.activeElement.closest(
   <div class="sec">Names</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
   <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row chev" data-act="sharefam"><span class="rt blue">Share with family…</span></button></div>
   <p class="foot">Family can see statuses, notes, photos, milestones and cheers, never your messages to each other. The driver decides how precise the location is.</p>
+  ${isDriver()?'':`<div class="sec">Van position</div><div class="group"><button class="row chev" data-act="setloc"><span class="rt"><b>Correct the van's position</b><small>Only if her phone hasn't checked in. Asks before changing anything.</small></span></button></div>`}
   <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r])=>`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`).join('')}</div>
   <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
   <div class="sec">Map</div><div class="group">${layerRows()}</div>
@@ -289,14 +290,14 @@ function sheetDay(i){i=+i;const d=plan(S.dayH||8).days[i];if(!d)return;const q=e
 function sheetPlaces(){const L=placesList(),B=REACH?REACH.B:[];openSheet('Places within reach',L.length?`<p>Drive times from the van, within your ${S.hrs} hours today.</p><div class="group">${L.map(x=>{const k=B.findIndex(b=>b>=x.dm);return row({icon:`<span class="icn" style="background:${k<0?'#8e8e93':bc(k,B.length)}">${k<0?'+':k+1}h</span>`,title:esc(x.q[0]),sub:`${esc(x.q[3])} · ${fDur(x.dm)} away`,href:`https://www.google.com/maps/dir/?api=1&destination=${x.q[1]},${x.q[2]}`})}).join('')}</div>`:'<p>Nothing on the list is within today\'s hours. Add hours or move the van.</p>')}
 function sheetLayers(){openSheet('Map layers',`<div class="group">${layerRows()}</div><div class="legend"><span><i style="background:#1b4f9c"></i>Route</span><span><i style="background:#e0334c"></i>Steep or windy</span><span><i style="background:#b45309"></i>Alternate</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span><span><i style="background:#f29a3f;opacity:.6"></i>Weather alert</span></div>${placesList().length?`<div class="group">${row({icon:icn('star','var(--purple)'),title:'Places within reach',val:String(placesList().length),act:'places'})}</div>`:''}`,sheetLayers)}
 function sheetSetLoc(){const I=posInfo(),ts=R().towns,ix=ts.indexOf(townNear(I.m));
-  openSheet('Where is the van?',`<p style="margin-top:0">${esc(I.place)} · ${esc(I.sub)}</p>
-  <button class="btn fill big" data-act="gpsNow" style="width:100%">Use this phone's location</button>
-  <div style="margin-top:12px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div>
+  const drv=isDriver();openSheet(drv?'Where is the van?':'Correct the van\'s position',`<p style="margin-top:0">${esc(I.place)} · ${esc(I.sub)}</p>
+  ${drv?`<button class="btn fill big" data-act="gpsNow" style="width:100%">Use this phone's location</button>
+  <div style="margin-top:12px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div>`:'<p class="foot" style="margin:0 4px">Only needed if her phone hasn\'t checked in and you know where she is. Every change asks first.</p>'}
   <div class="sec">Tap a town</div><div class="chips">${ts.slice(Math.max(0,ix-2),Math.max(0,ix-2)+10).map(t=>`<button class="chip${t===townNear(I.m)&&Math.abs(t[2]-I.m)<4?' cur':''}" data-act="ci" data-arg="${ts.indexOf(t)}">${esc(t[0])}${t[2]>I.m+3?`<small>+${num(t[2]-I.m)}</small>`:''}</button>`).join('')}</div>
   <div class="sec">Paste coordinates or a map link</div><form id="geo" style="display:flex;gap:8px"><input class="field" id="geoIn" placeholder="35.19, -111.65" autocomplete="off" aria-label="Coordinates, map link or town"><button class="btn fill" style="flex:none" type="submit">Set</button></form>
   <div class="sec">Any town</div><select class="field" id="town">${ts.map((t,i)=>`<option value="${i}"${i===ix?' selected':''}>${esc(t[0])}, ${t[1]}</option>`).join('')}</select>
-  <div class="sec"><span>Exact mile</span><span id="mileLbl">mile ${num(I.m)} of ${num(I.end)}</span></div><input type="range" id="mile" min="0" max="${Math.round(I.end)}" step="1" value="${Math.round(I.m)}" aria-label="Mile along the route">
-  <p class="foot">Dragging the van on the map works too.</p>`,sheetSetLoc)}
+  ${drv?`  <div class="sec"><span>Exact mile</span><span id="mileLbl">mile ${num(I.m)} of ${num(I.end)}</span></div><input type="range" id="mile" min="0" max="${Math.round(I.end)}" step="1" value="${Math.round(I.m)}" aria-label="Mile along the route">
+  <p class="foot">Dragging the van on the map works too.</p>`:''}`,sheetSetLoc)}
 
 // --- tabs and rendering
 function showTab(t){if(!$('v-'+t))t='home';TAB=t;LS.set('tab',t);for(const v of document.querySelectorAll('.view'))v.classList.toggle('on',v.dataset.tab===t);
@@ -315,10 +316,10 @@ function parseLoc(t){t=String(t||'');let m=t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1
   m=t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*N[\s,]+(\d{2,3})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*W/i);
   if(m)return[-(+m[4]+m[5]/60+(+m[6]||0)/3600),+m[1]+m[2]/60+(+m[3]||0)/3600];return null}
 document.addEventListener('submit',e=>{if(e.target.id!=='geo')return;e.preventDefault();const v=$('geoIn').value.trim(),q=parseLoc(v);
-  if(!q){const t=R().towns.find(x=>v&&x[0].toLowerCase().startsWith(v.toLowerCase()));if(t){checkIn(t[2],`Van set to ${t[0]}.`,[t[4],t[3]],'town');return}toast('Couldn\'t read that. Try coordinates like 35.19, -111.65, a map link that contains them, or a town name.');return}
-  const[x,y]=P(q),mi=snap(x,y),off=hv(q[0],q[1],...ptAt(mi));checkIn(mi,off>15?`That spot is ${num(off)} mi off the route, so the van is on the nearest point of it.`:'Van set from coordinates.',q,'paste')});
+  if(!q){const t=R().towns.find(x=>v&&x[0].toLowerCase().startsWith(v.toLowerCase()));if(t){moveVan(`${t[0]}, ${t[1]}`,()=>checkIn(t[2],`Van set to ${t[0]}.`,[t[4],t[3]],'town'));return}toast('Couldn\'t read that. Try coordinates like 35.19, -111.65, a map link that contains them, or a town name.');return}
+  const[x,y]=P(q),mi=snap(x,y),off=hv(q[0],q[1],...ptAt(mi));moveVan(`near ${townNear(mi)[0]} (mile ${num(mi)})`,()=>checkIn(mi,off>15?`That spot is ${num(off)} mi off the route, so the van is on the nearest point of it.`:'Van set from coordinates.',q,'paste'))});
 document.addEventListener('input',e=>{if(e.target.id==='mile'){S.mile[S.route]=+e.target.value;$('mileLbl').textContent=`mile ${num(+e.target.value)} of ${num(total())}`;renderMapBits();drawOverlay()}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.name){S.names={...(S.names||{}),[t.dataset.name]:t.value.trim().slice(0,40)};save();update();return}if(t.id==='mile')checkIn(S.mile[S.route],'Van moved.',null,'mile');else if(t.id==='town'){const x=R().towns[+t.value];checkIn(x[2],`Van set to ${x[0]}.`,[x[4],x[3]],'town')}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.name){S.names={...(S.names||{}),[t.dataset.name]:t.value.trim().slice(0,40)};save();update();return}if(t.id==='mile')checkIn(S.mile[S.route],'Van moved.',null,'mile');else if(t.id==='town'){const x=R().towns[+t.value];moveVan(`${x[0]}, ${x[1]}`,()=>checkIn(x[2],`Van set to ${x[0]}.`,[x[4],x[3]],'town'))}});
 function askRole(){if(!ROLE)$('role').hidden=false}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();showTab(g.dataset.go);if(!$('sheet').hidden&&g.closest('#sheet'))closeSheet();return}
   const b=e.target.closest('[data-act],[data-role]');if(!b)return;if(b.dataset.role){ROLE=b.dataset.role;LS.set('role',ROLE);$('role').hidden=true;header();update();if(!LS.get('helpSeen',false))sheetHelp();return}
@@ -328,7 +329,8 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'setloc':sheetSetLoc();break;case'layers':sheetLayers();break;case'places':sheetPlaces();break;
     case'gpsNow':gpsNow();break;case'gpsLive':gpsLiveToggle();refreshSheet();break;
     case'drv':S.drv=v==='1';moved();save();update();refreshSheet();break;
-    case'ci':{const t=R().towns[+v];checkIn(t[2],`Checked in at ${t[0]}.`,[t[4],t[3]],'town');break}
+    case'ci':{const t=R().towns[+v];moveVan(`${t[0]}, ${t[1]}`,()=>checkIn(t[2],`Checked in at ${t[0]}.`,[t[4],t[3]],'town'));break}
+    case'confirm':{const f=CONFIRM;CONFIRM=null;closeSheet();if(f)f();break}
     case'hrs':S.hrs=Math.min(16,Math.max(.5,Math.round((S.hrs+ +v)*2)/2));save();update();break;
     case'spd':S.speed=Math.min(85,Math.max(30,S.speed+ +v));save();update();break;
     case'pace':S.dayH=+v;save();update();break;
@@ -343,7 +345,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'compose':sheetCompose(v);break;case'ck':{if(v==='expense'){sheetExpense('gas');break}const keep=$('ctext')?$('ctext').value:'';CK=v;sheetCompose.draw();$('ctext').value=keep;break}
     case'quick':$('ctext').value=v;break;case'send':sendCompose();break;
     case'post':sheetPost(v);break;
-    case'postdel':(async()=>{try{await api('posts/delete',{method:'POST',body:JSON.stringify({id:+v})});POSTS=POSTS.filter(p=>String(p.id)!==String(v));closeSheet();renderPostsUI();toast('Deleted.')}catch(e){toast('Couldn\'t delete right now.')}})();break;
+    case'postdel':confirmSheet('Delete this?','It disappears for everyone, including the family page.','Delete',()=>(async()=>{try{await api('posts/delete',{method:'POST',body:JSON.stringify({id:+v})});POSTS=POSTS.filter(p=>String(p.id)!==String(v));closeSheet();renderPostsUI();toast('Deleted.')}catch(e){toast('Couldn\'t delete right now.')}})(),true);break;
     case'speak':{const p=POSTS.find(x=>String(x.id)===String(v));if(p)speak(`${p.kind==='msg'?'Message from '+roleName(p.role)+'. ':''}${p.text||''}`);break}
     case'seen':markSeen();break;
     case'jfilter':JFILTER=v;renderJournal();break;
@@ -353,7 +355,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'install':if(INSTALL&&b.closest('#sheet')){INSTALL.prompt();INSTALL.userChoice.finally(()=>{INSTALL=null;closeSheet();renderMore()})}else sheetInstall();break;
     case'auto':sheetAuto();break;case'autocopy':(async()=>{try{await navigator.clipboard.writeText($('autoUrl').value);toast('Link copied. Paste it into Get Contents of URL.')}catch(e){$('autoUrl').select();toast('Select the link and copy it.')}})();break;
     case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
-    case'route':setRoute(v);break;
+    case'route':if(v!==S.route)confirmSheet('Switch route?',`Switch the trip to <b>${esc(DATA[v].name)}</b> (${esc(DATA[v].via)})? The plan, map and family page all change to it.`,'Switch route',()=>setRoute(v));break;
     case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
   }});
 document.getElementById('zvan').onclick=()=>{FOLLOW=true;focusVan();renderMapBits()};
@@ -498,7 +500,7 @@ const HELP={
   ['road','#636366','Share with family','Drive › Share with family gives you one link to send. You choose how exact the location is.','home']],
  copilot:[
   ['pin','var(--blue)','Where she is','The dot on Overview: green is live or recent, grey older, orange stale.','home'],
-  ['route','var(--green)','Move the van yourself','Map › Set location, tap a town, or drag the van on the map. Settings › Automatic check-ins has the one-time setup for her iPhone.','map'],
+  ['route','var(--green)','Her position updates itself','From her phone and its automatic check-ins. If it\'s wrong, Settings › Correct the van\'s position.','more'],
   ['bed','var(--orange)','Plan her stops','Plan › Today for tonight, Whole trip for hours a day, arrival and alternates.','plan'],
   ['warn','var(--red)','Weather ahead','Alerts on the next 600 miles and forecasts where she\'ll stop.','wx'],
   ['day','var(--purple)','Messages and journal','Her statuses, mood, photos and spending. Message her from Overview.','jr'],
@@ -556,6 +558,12 @@ function sheetInstall(){const iosSteps=`<ol class="steps"><li>Open this page in 
   ${INSTALL?'<button class="btn fill big" data-act="install" style="width:100%">Install</button>':isIOS?iosSteps:andSteps}
   <div class="sec">The first time you open it from the icon</div><ol class="steps"><li>Enter the trip passphrase again. The Home Screen app keeps its own sign-in, separate from the browser.</li><li>Pick driver or co-pilot again, and allow location when asked.</li><li>From then on, use the icon instead of the browser tab.</li></ol>
   ${INSTALL?'':`<details class="fine"><summary>${isIOS?'Steps for Android':'Steps for iPhone'}</summary>${isIOS?andSteps:iosSteps}</details>`}`)}
+
+// ---------- guards: the co-pilot can't move the van or switch routes by accident ----------
+const isDriver=()=>ROLE==='driver';
+let CONFIRM=null;
+function confirmSheet(title,text,ok,fn,danger){CONFIRM=fn;openSheet(title,`<p style="margin-top:0">${text}</p><button class="btn fill big${danger?' danger':''}" data-act="confirm" style="width:100%">${ok}</button><button class="btn" data-act="close" style="width:100%;margin-top:8px">Cancel</button>`)}
+function moveVan(desc,fn){if(isDriver())return fn();confirmSheet('Move the van?',`This puts the van at <b>${esc(desc)}</b> for everyone, including the family page. Her phone normally does this on its own.`,'Move the van',fn)}
 
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');

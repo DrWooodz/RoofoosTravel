@@ -17,11 +17,12 @@ const fD=(t,tz)=>{const d=L(t,tz);return `${WD[d.getUTCDay()]} ${MO[d.getUTCMont
 const fDur=m=>{m=Math.max(0,Math.round(m));return m<60?`${m} min`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
 const num=n=>Math.round(n).toLocaleString('en-US');
 const zeroMiles=()=>Object.fromEntries(Object.keys(DATA).map(k=>[k,0]));
-function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrs:8,speed:65,dayH:8,share:'town',names:{driver:'',copilot:''},seen:{},status:null,mood:null,pub:{},show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1}}
+function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrsSet:null,dayStart:null,np:{detour:3,range:'tomorrow',chains:'prefer'},speed:65,dayH:8,share:'town',names:{driver:'',copilot:''},seen:{},status:null,mood:null,pub:{},show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1}}
 function fix(o){o=o||{};const v=o.v||0;o=Object.assign(fresh(),o);o.show=Object.assign(fresh().show,o.show||{});o.mile=Object.assign(zeroMiles(),o.mile||{});
   if(v<3){for(const k in SC)o.mile[k]=(o.mile[k]||0)*SC[k];if(o.speed==60)o.speed=65}
   if(v<4){if(o.plan==='nonstop')o.dayH=0;for(const k of['plan','when','dep','startH','endH','brkEvery','brkMin'])delete o[k];o.v=4}
   if(v<5){o.show.reach=false;o.show.roads=false;o.v=5}
+  delete o.hrs;o.np=Object.assign({detour:3,range:'tomorrow',chains:'prefer'},o.np||{});
   if(!DATA[o.route])o.route=TRIP.default;return o}
 let S;try{S=fix(JSON.parse(localStorage.getItem(K)))}catch(e){S=fresh()}
 const R=()=>DATA[S.route],total=()=>{const c=R().cum;return c[c.length-1]};
@@ -38,11 +39,12 @@ const spotsIn=(a,b)=>R().spots.filter(s=>s[1]>a&&s[1]<=b);
 // choose a stop for a reach of `maxMi` from mile m
 function pick(m,maxMi){const ts=R().towns.filter(t=>t[2]>m+5),end=total();if(m+maxMi>=end-3)return ts[ts.length-1];
   const tol=30/60*S.speed,tgt=m+maxMi;let c=ts.filter(t=>t[2]<=tgt+tol&&t[2]>=tgt-1.5*tol&&t[5]>=2);if(c.length)return c.reduce((b,t)=>Math.abs(t[2]-tgt)<Math.abs(b[2]-tgt)?t:b);c=ts.filter(t=>t[2]<=tgt&&t[5]>=2);if(c.length)return c[c.length-1];c=ts.filter(t=>t[2]<=m+maxMi);if(c.length)return c[c.length-1];return ts[0]}
-function recs(){
-  const m=S.mile[S.route],t0=Date.now(),budget=S.hrs*60,reach=budget*S.speed/60,ts=R().towns,end=total();
-  const opt=(t,k,why)=>{const mi=t[2]-m,tot=miToMin(mi);return{t,k,why,mi,tot,arr:t0+tot*60e3,over:tot-budget}};
-  const out=[];const best=pick(m,reach);if(!best)return{out,reach,t0};
-  const fin=best[2]>=end-1;out.push(opt(best,fin?'Destination':'Best match',fin?`${R().towns[R().towns.length-1][0]} is within today's hours.`:best[5]>=2?'Town with lodging closest to today\'s hours.':'Only small towns in range; book ahead.'));
+// Stop suggestions from mile m with `hrs` of driving. t0 = departure time for arrival estimates (null = unknown).
+function recs(m=S.mile[S.route],hrs=hrsLeft(),t0=Date.now(),when='today'){
+  const budget=hrs*60,reach=budget*S.speed/60,ts=R().towns,end=total();
+  const opt=(t,k,why)=>{const mi=t[2]-m,tot=miToMin(mi);return{t,k,why,mi,tot,arr:t0?t0+tot*60e3:null,over:tot-budget}};
+  const out=[];if(budget<15||m>=end-3)return{out,reach,t0,none:true};const best=pick(m,reach);if(!best)return{out,reach,t0};
+  const fin=best[2]>=end-1;out.push(opt(best,fin?'Destination':'Best match',fin?`${R().towns[R().towns.length-1][0]} is within ${when}'s hours.`:best[5]>=2?`Town with lodging closest to ${when}'s hours.`:'Only small towns in range; book ahead.'));
   if(!fin){
     const late=spotsIn(m,best[2]).filter(s=>isHigh(s[1]-1,s[1]+1).length&&miToMin(s[1]-m)>budget-90);
     if(late.length){const s=late[0],ok=ts.filter(t=>t[2]>m+5&&t[2]<s[1]-3&&t[5]>=2);if(ok.length){const o=ok[ok.length-1];if(o!==best)out.push(opt(o,`Before ${s[0]}`,`Take ${s[0]}${s[4]?` (${num(s[4])} ft)`:''} at the start of a day, not the end.`))}}
@@ -50,11 +52,25 @@ function recs(){
     if(best[5]<3){const big=ts.filter(t=>t[2]>m+5&&t[2]<best[2]&&t[5]==3).pop();if(big&&miToMin(best[2]-big[2])<=75&&!out.some(x=>x.t===big))out.push(opt(big,'Bigger city, earlier','Most lodging and services if weather turns.'))}}
   return{out,reach,t0};
 }
-// a whole plan from the van at h driving hours per day (0 = non-stop)
-function plan(h){const end=total(),m0=S.mile[S.route],days=[];let m=m0,g=0;
-  if(!h){return{days:[{from:townBefore(m0),to:R().towns[R().towns.length-1],mi:end-m0,tot:miToMin(end-m0),hz:spotsIn(m0,end)}],ns:true}}
-  while(m<end-1&&g++<40){const s=pick(m,h*S.speed);if(!s||s[2]<=m+1)break;days.push({from:townBefore(m),to:s,mi:s[2]-m,tot:miToMin(s[2]-m),hz:spotsIn(m,s[2])});m=s[2]}
+// ---------- hours left today, worked out from where the day started ----------
+// The day's start is noted on the first move of each local day (app check-ins and the server's auto check-ins).
+const dayOf=t=>dIdx(t,townBefore(S.mile[S.route])[6]);
+function todayLeft(pace=S.dayH||10){const m=S.mile[S.route],day=dayOf(Date.now());
+  if(S.status&&S.status.k==='night'&&dayOf(S.status.t)===day)return{hrs:0,done:true,auto:true};
+  if(S.hrsSet&&S.hrsSet.day===day)return{hrs:S.hrsSet.v,auto:false};
+  const start=S.dayStart&&S.dayStart.day===day?S.dayStart.mile:m,driven=Math.max(0,m-start)/S.speed;
+  return{hrs:Math.max(0,Math.round((pace-driven)*4)/4),auto:true,driven}}
+const hrsLeft=()=>todayLeft().hrs;
+function markDay(prev){const day=dayOf(Date.now());if(!S.dayStart||S.dayStart.day!==day)S.dayStart={day,mile:prev}}
+const fH=h=>h%1?`${Math.floor(h)}h ${Math.round(h%1*60)}m`:`${h} h`;
+// The whole plan: today's leg (hours left today), then h hours a day (0 = non-stop). Each day knows its offset.
+function tripPlan(h){const end=total(),m0=S.mile[S.route],days=[];
+  if(!h)return{days:[{off:0,from:townBefore(m0),to:R().towns[R().towns.length-1],mi:end-m0,tot:miToMin(end-m0),hz:spotsIn(m0,end)}],ns:true};
+  let m=m0,g=0;const th=todayLeft(h).hrs;
+  if(th>=.25&&m0<end-3){const s=pick(m0,th*S.speed);if(s&&s[2]>m0+1){days.push({off:0,from:townBefore(m0),to:s,mi:s[2]-m0,tot:miToMin(s[2]-m0),hz:spotsIn(m0,s[2])});m=s[2]}}
+  let off=1;while(m<end-1&&g++<40){const s=pick(m,h*S.speed);if(!s||s[2]<=m+1)break;days.push({off,from:townBefore(m),to:s,mi:s[2]-m,tot:miToMin(s[2]-m),hz:spotsIn(m,s[2])});m=s[2];off++}
   return{days}}
+const dayLabel=off=>off===0?'Today':off===1?'Tomorrow':dayDate(off);
 // ---------- map ----------
 const svg=document.getElementById('map'),NS='http://www.w3.org/2000/svg',KX=Math.cos(40*Math.PI/180);
 const P=([lo,la])=>[(lo+105)*KX,-la];
@@ -85,8 +101,8 @@ function dijkstra(src,maxMin){const{adj}=GN,n=adj.length,dist=new Float64Array(n
   const pop=()=>{const k=hk[0],v=hv2[0],lk=hk.pop(),lv=hv2.pop();if(hk.length){hk[0]=lk;hv2[0]=lv;let i=0;for(;;){let l=2*i+1,r=l+1,m=i;if(l<hk.length&&hk[l]<hk[m])m=l;if(r<hk.length&&hk[r]<hk[m])m=r;if(m===i)break;[hk[m],hk[i]]=[hk[i],hk[m]];[hv2[m],hv2[i]]=[hv2[i],hv2[m]];i=m}}return[k,v]};
   push(0,src);while(hk.length){const[d,u]=pop();if(d>dist[u])continue;if(d>maxMin)break;const a=adj[u];for(let j=0;j<a.length;j+=3){const v=a[j],nd=d+a[j+1]/(S.speed*(a[j+2]?1:.82))*60;if(nd<dist[v]){dist[v]=nd;push(nd,v)}}}
   return dist}
-function bands(){const N=Math.min(10,Math.max(1,Math.ceil(S.hrs)));return Array.from({length:N},(_,k)=>driveFit((k+1)*60))}
-function computeReach(){if(!GN)return false;const m=S.mile[S.route],key=[S.route,Math.round(m),S.hrs,S.speed,S.brkEvery,S.brkMin].join('|');if(key===rkey)return false;rkey=key;
+function bands(){const N=Math.min(10,Math.max(1,Math.ceil(hrsLeft())));return Array.from({length:N},(_,k)=>driveFit((k+1)*60))}
+function computeReach(){if(!GN)return false;const m=S.mile[S.route],key=[S.route,Math.round(m),hrsLeft(),S.speed].join('|');if(key===rkey)return false;rkey=key;
   const p=ptAt(m),B=bands(),src=nearNode(p[0],p[1]);REACH={B,dist:dijkstra(src,B[B.length-1]*1.6)};return true}
 function scheduleReach(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;if(computeReach()){drawReach();drawOverlay();renderExtra()}})}
 const bc=(k,N)=>{const t=N>1?k/(N-1):0,a=[91,33,182],b=[217,70,239];return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')})`};
@@ -120,6 +136,7 @@ function drawOverlay(){if(!G.ov||!vb)return;const W=svg.clientWidth||600,u=vb.w/
   for(const t of order){const rec=recT.has(t[0]),isB=t[0]===best;lab(t,P([t[4],t[3]]),isB?14:rec?13:12,rec?800:600,rec?'#0d6b45':'var(--ink)',isB)}
   if(S.show.alts)for(const a of altsHere()){const p=P(a.line[Math.floor(a.line.length/2)]);const tag='Alt '+altTag(a),fs=12,w=tag.length*fs*.6*u,h=fs*1.5*u;boxes.push([p[0]-w/2,p[1]-h/2,w,h]);el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:h/2,fill:'#b45309'},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:'#fff'},o);tx.textContent=tag}
   if(S.show.reach&&REACH){REACH.B.forEach((b,k)=>{const mm=m+b*S.speed/60;if(mm>=total())return;const p=P(ptAt(mm)),tag=(k+1)+'h',fs=11,w=(tag.length*fs*.62+8)*u,h=fs*1.5*u;el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:h/2,fill:bc(k,REACH.B.length),stroke:'#fff','stroke-width':1.2*u},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:'#fff'},o);tx.textContent=tag;boxes.push([p[0]-w/2,p[1]-h/2,w,h])})}
+  if(NPCAT&&NP.list.length){const c=NPX[NPCAT];NP.list.forEach((x,i)=>{const p=P([x.lon,x.lat]),g=el('g',{transform:`translate(${p[0]},${p[1]}) scale(${u})`,'data-act':'npone','data-arg':i,style:'cursor:pointer'},o);el('circle',{r:12,fill:x.chain?'var(--card)':c[3],stroke:x.chain?c[3]:'#fff','stroke-width':2.5},g);const tx=el('text',{y:5,'text-anchor':'middle','font-size':13},g);tx.textContent=c[2];if(!x.chain&&zoom>90)lab([x.name],p,11,700,'var(--ink)',false)})}
   if(S.show.poi)POI.forEach((q,i)=>{const p=P([q[2],q[1]]),dm=REACH&&GN?REACH.dist[GN.poi[i]]:Infinity,B=REACH?REACH.B:[],k=B.findIndex(b=>b>=dm),col=k<0?'var(--ink)':bc(k,B.length);
     el('path',{d:`M${p[0]},${p[1]-7*u}L${p[0]+6*u},${p[1]}L${p[0]},${p[1]+7*u}L${p[0]-6*u},${p[1]}Z`,fill:col,stroke:'#fff','stroke-width':1.3*u},o);if(k>=0||zoom>80)lab([q[0]],p,11,600,k<0?'var(--mute)':col,false)});
   if(S.show.roads&&LBL&&zoom>(W<600?75:45)){const x0=vb.x,x1=vb.x+vb.w,y0=vb.y,y1=vb.y+vb.h;const seen=new Set();for(const r of LBL){const t=hwyLbl(r);const p=P([r[2],r[3]]);if(p[0]<x0||p[0]>x1||p[1]<y0||p[1]>y1)continue;const fs=10,w=(t.length*fs*.6+8)*u,h=fs*1.5*u,pd=(W<600?26:14)*u;if(!fits(p[0]-w/2-pd,p[1]-h/2-pd,w+2*pd,h+2*pd))continue;boxes.push([p[0]-w/2,p[1]-h/2,w,h]);el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:3*u,fill:r[1]==='I'?'#1b4f9c':'var(--panel)',stroke:r[1]==='I'?'#fff':'var(--ink)','stroke-width':1*u},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:r[1]==='I'?'#fff':'var(--ink)'},o);tx.textContent=t}}
@@ -136,14 +153,15 @@ function toMap(cx,cy){const b=svg.getBoundingClientRect();return[vb.x+(cx-b.left
 function snap(x,y){const r=R();let best=[1e18,0];for(let i=1;i<r.line.length;i++){const[ax,ay]=P(r.line[i-1]),[bx,by]=P(r.line[i]),dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1e-12,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/l2)),qx=ax+dx*t-x,qy=ay+dy*t-y,d=qx*qx+qy*qy;if(d<best[0])best=[d,r.cum[i-1]+(r.cum[i]-r.cum[i-1])*t]}return best[1]}
 // pointer: van drag, pan, pinch
 const pts=new Map();let mode=null,last=null,pinch=null;
-svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+let tapEl=null,tap0=null;
+svg.addEventListener('pointerdown',e=>{tapEl=e.target.closest('[data-act]');tap0=[e.clientX,e.clientY];svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(pts.size===1)mode=e.target.closest('#van')&&isDriver()?'van':'pan';else if(pts.size===2){mode='pinch';const[a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),vb:{...vb},c:toMap((a[0]+b[0])/2,(a[1]+b[1])/2)}}
   last=[e.clientX,e.clientY];svg.classList.add('drag')});
 svg.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(mode==='van'){const[x,y]=toMap(e.clientX,e.clientY);S.mile[S.route]=Math.round(snap(x,y));update(false)}
   else if(mode==='pan'){FOLLOW=false;const b=svg.getBoundingClientRect();vb.x-=(e.clientX-last[0])/b.width*vb.w;vb.y-=(e.clientY-last[1])/b.height*vb.h;last=[e.clientX,e.clientY];apply()}
   else if(mode==='pinch'&&pts.size===2){FOLLOW=false;const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),k=pinch.d/d;zoomTo(pinch.vb,k,pinch.c)}});
-const up=e=>{pts.delete(e.pointerId);if(mode==='van'&&!pts.size){checkIn(S.mile[S.route],'',null,'drag')}if(!pts.size){mode=null;svg.classList.remove('drag')}else if(pts.size===1){mode='pan';last=[...pts.values()][0]}};
+const up=e=>{if(tapEl&&tap0&&Math.hypot(e.clientX-tap0[0],e.clientY-tap0[1])<8&&e.type==='pointerup'){const t=tapEl;tapEl=null;setTimeout(()=>t.dispatchEvent(new MouseEvent('click',{bubbles:true})),0)}tapEl=null;pts.delete(e.pointerId);if(mode==='van'&&!pts.size){checkIn(S.mile[S.route],'',null,'drag')}if(!pts.size){mode=null;svg.classList.remove('drag')}else if(pts.size===1){mode='pan';last=[...pts.values()][0]}};
 svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
 function zoomTo(from,k,c){const w=Math.min(60,Math.max(1.2,from.w*k)),kk=w/from.w;vb={x:c[0]-(c[0]-from.x)*kk,y:c[1]-(c[1]-from.y)*kk,w,h:from.h*kk};apply()}
 svg.addEventListener('wheel',e=>{e.preventDefault();FOLLOW=false;zoomTo({...vb},Math.exp(e.deltaY*.0015),toMap(e.clientX,e.clientY))},{passive:false});
@@ -192,7 +210,7 @@ function rowTonight(best,driver){if(!best)return'';const t=best.t;return row({ic
 function rowAlerts(){const A=alertsAhead(),n=A.length,s=A.filter(sevA).length;
   return row({icon:icn('warn',n?(s?'var(--red)':'var(--orange)'):'var(--green)'),title:'Weather alerts',sub:ALERTS.ok===undefined?'Checking the next 600 miles…':ALERTS.ok?(n?esc(A[0].ev)+(n>1?` and ${n-1} more`:''):'None on the next 600 miles'):'Couldn\'t check right now',val:n?String(n):'',go:'wx'})}
 function rowHazard(m){const h=nextHazard(m);return h?row({icon:icn('mtn','var(--orange)'),title:'Next hazard',sub:`${esc(h.name)}${h.ft?` · ${num(h.ft)} ft`:''} · ${h.kind}`,val:h.mi<3?'Now':`${num(h.mi)} mi`,act:'haz'}):''}
-function rowArrive(){const p=plan(S.dayH),n=p.days.length,last=p.days[n-1];if(!last)return'';const lbl=S.dayH?`${dayDate(n-1)}`:`~${fT(Date.now()+miToMin(total()-S.mile[S.route])*60e3,last.to[6])}`;
+function rowArrive(){const p=tripPlan(S.dayH),n=p.days.length,last=p.days[n-1];if(!last)return'';const lbl=S.dayH?`${dayDate(last.off)}`:`~${fT(Date.now()+miToMin(total()-S.mile[S.route])*60e3,last.to[6])}`;
   return row({icon:icn('flag','var(--blue)'),title:`Arrive ${esc(last.to[0])}`,sub:S.dayH?`${n} day${n>1?'s':''} at ${S.dayH} hours a day`:'Driving straight through',val:lbl,act:'plantrip'})}
 
 // --- screens
@@ -204,43 +222,53 @@ function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',p
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>You're near</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}</p>
       <button class="btn fill big" data-act="gpsNow" style="width:100%;margin-top:16px">Update location</button>
       <div class="row" style="padding:14px 0 4px"><span class="rt"><b>Live GPS</b><small>Updates every few minutes and keeps the screen on</small></span>${sw('gpsLive',LIVE)}</div>
-      <div style="margin-top:10px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div></div>
+</div>
     <div class="sec">Or tap where you are</div><div class="chips">${chips}</div>
     ${statusCard()}
-    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('copilot'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`;return}
+    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('star','#ff9500'),title:'Find gas, coffee, books…',sub:'Along your route, local spots first',go:'map'})}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('copilot'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`;return}
   $('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>${driverLine()}
       <div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div><div class="progl"><span>${num(I.m)} mi driven</span><span>${num(I.left)} mi · ${fDur(miToMin(I.left))} to go</span></div>
       <div class="btns"><button class="btn" data-go="map">Open map</button></div></div>
     <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('driver'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`}
 function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
-  const n=placesList().length;if(isDriver())$('where').dataset.act='setloc';else $('where').removeAttribute('data-act');$('mbottom').innerHTML=`${isDriver()?'<button class="pill fill" data-act="gpsNow">Update location</button>':''}${S.show.poi&&n?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
+  const n=placesList().length;if(isDriver())$('where').dataset.act='setloc';else $('where').removeAttribute('data-act');$('mbottom').innerHTML=`${isDriver()?'<button class="pill fill" data-act="gpsNow">Update location</button>':''}${S.show.poi&&n&&!NPCAT?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
+  $('npbar').innerHTML=NPC.map(c=>`<button class="chip${NPCAT===c[0]?' cur':''}" data-act="npcat" data-arg="${c[0]}">${c[2]} ${c[1]}</button>`).join('');
+  if(NPCAT)$('mbottom').insertAdjacentHTML('afterbegin',`<button class="pill${NP.list.length?' fill':''}" data-act="nplist">${NP.loading&&!NP.list.length?`Finding ${NPX[NPCAT][1].toLowerCase()}…`:NP.err?'Couldn\'t search · Retry':`${npTitle()} · ${NP.list.length} ahead`}</button>`);
   $('zvan').classList.toggle('on',FOLLOW)}
 function stopRows(){return REC.out.map((o,i)=>{const t=o.t;return row({title:`${esc(t[0])}, ${t[1]} <span class="tag ${i?'':'green'}">${esc(o.k)}</span>`,sub:`${num(o.mi)} mi · ${fDur(o.tot)} · ~${fT(o.arr,t[6])} if leaving now`,extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)}</span>`,act:'stop',arg:i})}).join('')}
 function hazRows(m,toMi){const hzs=R().hz.filter(h=>h[0]<toMi&&h[1]>m),hi=hzs.filter(h=>h[2]==2||h[3]==2||h[4]==2),lo=hzs.length-hi.length;
   return hi.map(h=>row({icon:`<span class="dot" style="background:var(${h[2]==2||h[3]==2?'--red':'--orange'});margin:0 10px"></span>`,title:[h[2]==2?'Steep grade':h[2]?'Moderate grade':'',h[3]==2?'high wind':h[3]?'some wind':'',h[4]==2?'snow risk':''].filter(Boolean).join(' · ').replace(/^./,c=>c.toUpperCase()),sub:esc(h[5].length>110?h[5].slice(0,107)+'…':h[5]),act:'haz'})).join('')+(lo?row({title:`${lo} easier stretch${lo>1?'es':''}`,act:'haz'}):'')}
 function renderPlan(){const m=S.mile[S.route],best=REC.out[0],end=total();let body='';
   if(end-m<3){$('v-plan').innerHTML='<header class="lt"><h1>Plan</h1></header><p class="foot">Trip complete.</p>';return}
-  if(PLANSEG==='today'){body=`<div class="group">
-      <div class="row"><span class="rt"><b>Driving left today</b><small>About ${num(REC.reach)} mi</small></span><span class="rv">${S.hrs} h</span><span class="step"><button data-act="hrs" data-arg="-0.5" aria-label="Less">−</button><button data-act="hrs" data-arg="0.5" aria-label="More">+</button></span></div>
-      <div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
-    <div class="sec">Where to stop</div><div class="group">${stopRows()}</div>
+  if(PLANSEG==='today'){const tl=todayLeft();
+    const hrsRow=`<div class="group"><div class="row"><span class="rt"><b>Driving left today</b><small>${tl.done?'Done for the night':tl.auto?`Automatic: ${S.dayH||10}-hour day${tl.driven>.1?`, ${fDur(tl.driven*60)} driven so far`:''}`:'Set by you for today'}</small></span><span class="rv">${fH(tl.hrs)}</span><span class="step"><button data-act="hrs" data-arg="-0.5" aria-label="Less">−</button><button data-act="hrs" data-arg="0.5" aria-label="More">+</button></span></div>${tl.auto?'':'<button class="row" data-act="hrsauto"><span class="rt blue">Back to automatic</span></button>'}</div>`;
+    if(tl.done||REC.none)body=`${hrsRow}<div class="card"><div class="hero"><h2>${tl.done?'Done for today':'Today\'s hours are used up'}</h2><p>${tl.done?'Rest up. Tomorrow\'s plan is ready.':'Add time above if you\'re driving on, or look ahead.'}</p></div><div class="btns"><button class="btn fill" data-act="planseg" data-arg="tomorrow">See tomorrow</button></div></div>`;
+    else body=`${hrsRow}<div class="sec">Where to stop</div><div class="group">${stopRows()}</div>
     ${best?`<div class="sec">On the way to ${esc(best.t[0])}</div><div class="group">${hazRows(m,best.t[2])||row({title:'Nothing notable',chev:false})}</div>`:''}`}
-  else{const P0=plan(S.dayH),left=end-m;
+  else if(PLANSEG==='tomorrow'){const h=S.dayH||8,from=best?best.t:townNear(m),T=TREC,b=T.out[0],P=tripPlan(h),last=P.days[P.days.length-1];
+    const al=b?alertsAhead().filter(a=>a.m1>=from[2]-5&&a.m0<=b.t[2]):[];
+    body=`<p class="foot" style="margin-top:12px">Starting from <b style="color:var(--ink)">${esc(from[0])}</b>${best?', tonight\'s stop':''}.</p>
+    <div class="group"><div class="row"><span class="rt"><b>Hours tomorrow</b><small>And each day after, unless you change it</small></span><span class="rv">${fH(h)}</span><span class="step"><button data-act="dayh" data-arg="-0.5" aria-label="Fewer hours">−</button><button data-act="dayh" data-arg="0.5" aria-label="More hours">+</button></span></div>
+    ${last?row({icon:icn('flag','var(--blue)'),title:`Arrive ${esc(last.to[0])}`,sub:`${P.days.length} driving day${P.days.length>1?'s':''} at ${fH(h)} a day`,val:dayLabel(last.off),act:'planseg',arg:'trip'}):''}</div>
+    ${b?`<div class="sec">Where to stop tomorrow</div><div class="group">${T.out.map((o,i)=>{const t=o.t;return row({title:`${esc(t[0])}, ${t[1]} <span class="tag ${i?'':'green'}">${esc(o.k)}</span>`,sub:`${num(o.mi)} mi · ${fDur(o.tot)}`,extra:`<span class="fcd" data-fd="${t[3]},${t[4]},1">${fdText(t[3],t[4],1)}</span>`,act:'tstop',arg:i})}).join('')}</div>
+    ${al.length?`<div class="sec">Weather alerts on that stretch</div><div class="group">${al.map(a=>row({icon:`<span class="dot" style="background:var(${sevA(a)?'--red':'--orange'});margin:0 10px"></span>`,title:esc(a.ev),sub:`${esc(townNear(a.m0)[0])} → ${esc(townNear(a.m1)[0])}`,act:'alert',arg:a.id})).join('')}</div>`:''}
+    <div class="sec">On the way to ${esc(b.t[0])}</div><div class="group">${hazRows(from[2],b.t[2])||row({title:'Nothing notable',chev:false})}</div>`:'<p class="foot">Tonight\'s stop is the destination.</p>'}`}
+  else{const P0=tripPlan(S.dayH),left=end-m;
     body=`<div class="card"><div class="hero"><h2>${num(left)} mi to go</h2><p>${fDur(miToMin(left))} of driving at ${S.speed} mph</p></div></div>
-    <div class="sec">Hours of driving per day</div><div class="group">${PACES.map(h=>{const p=plan(h),n=p.days.length,last=p.days[n-1];const when=h?`${n} day${n>1?'s':''} · arrive ${dayDate(n-1)}`:`about ${fDur(miToMin(left))} · arrive ~${fT(Date.now()+miToMin(left)*60e3,last.to[6])}`;
+    <div class="sec">Hours of driving per day</div><div class="group">${PACES.map(h=>{const p=tripPlan(h),n=p.days.length,last=p.days[n-1];const when=h?`${n} day${n>1?'s':''} · arrive ${dayLabel(last.off)}`:`about ${fDur(miToMin(left))} · arrive ~${fT(Date.now()+miToMin(left)*60e3,last.to[6])}`;
       return`<button class="row" data-act="pace" data-arg="${h}"><span class="rt"><b>${h?h+' hours a day':'Non-stop'}</b><small>${when}</small></span>${S.dayH===h?'<span class="check"></span>':''}</button>`}).join('')}</div>
-    ${S.dayH?`<div class="sec">Day by day at ${S.dayH} hours</div><div class="group">${P0.days.map((d,i)=>row({icon:icn('day','var(--blue)'),title:`Day ${i+1} · ${dayDate(i)}`,sub:`${esc(d.to[0])}, ${d.to[1]} · ${num(d.mi)} mi · ${fDur(d.tot)}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)}</span>`,act:'day',arg:i})).join('')}</div>`:''}
+    ${S.dayH?`<div class="sec">Day by day</div><div class="group">${P0.days.map((d,i)=>row({icon:icn('day','var(--blue)'),title:`${dayLabel(d.off)}${d.off>1?'':' · '+dayDate(d.off)}`,sub:`${esc(d.to[0])}, ${d.to[1]} · ${num(d.mi)} mi · ${fDur(d.tot)}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${d.off}">${fdText(d.to[3],d.to[4],d.off)}</span>`,act:'day',arg:i})).join('')}</div><p class="foot">Today uses the hours left today; every day after uses ${S.dayH} hours.</p>`:''}
     ${spendRows()}${altRows()}`}
-  $('v-plan').innerHTML=`<header class="lt"><h1>Plan</h1></header><div style="margin:6px 0 4px">${segc('planseg',[['today','Today'],['trip','Whole trip']],PLANSEG)}</div>${body}`}
+  $('v-plan').innerHTML=`<header class="lt"><h1>Plan</h1></header><div style="margin:6px 0 4px">${segc('planseg',[['today','Today'],['tomorrow','Tomorrow'],['trip','Whole trip']],PLANSEG)}</div>${body}`}
 function altRows(){const m=S.mile[S.route],as=altsHere().filter(a=>a.m1>m+2).sort((a,b)=>a.m0-b.m0);if(!as.length)return'';
   return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;return row({icon:icn('route','#b45309'),title:esc(a.n),sub:`${a.m0>m?`Turn-off in ${num(a.m0-m)} mi`:'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
-function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhead(),best=REC.out[0],P0=plan(S.dayH||8);
+function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhead(),best=REC.out[0],P0=tripPlan(S.dayH||8);
   const al=ALERTS.ok===undefined?row({title:'Checking…',chev:false}):!ALERTS.ok?row({title:'Couldn\'t reach the National Weather Service',sub:navigator.onLine?'Will retry automatically.':'No connection right now.',chev:false}):A.length?A.map(a=>{const f=townNear(a.m0),t=townNear(a.m1);return row({icon:`<span class="dot" style="background:var(${sevA(a)?'--red':'--orange'});margin:0 10px"></span>`,title:esc(a.ev),sub:`${f===t?`Near ${esc(f[0])}`:`${esc(f[0])} → ${esc(t[0])}`} · ${a.m0-m<5?'here now':`in ${num(a.m0-m)} mi`}${a.ends?` · until ${fD(Date.parse(a.ends),tz).slice(0,3)} ${fT(Date.parse(a.ends),tz)}`:''}`,act:'alert',arg:a.id})}).join(''):row({icon:icn('cloud','var(--green)'),title:'No active alerts',sub:`Along the route to ${esc(townNear(Math.min(total(),m+AHEAD))[0])}`,chev:false});
   const sts=[...new Set(R().towns.filter(t=>t[2]>=m-5).map(t=>t[1]))].filter(x=>S511[x]);
   $('v-wx').innerHTML=`<header class="lt"><h1>Weather</h1><p>National Weather Service${alAt?` · checked ${fT(alAt,tz)}`:''}</p></header>
     <div class="sec">Alerts on the next ${num(Math.min(AHEAD,total()-m))} miles</div><div class="group">${al}</div>
-    ${best?`<div class="sec">${ROLE==='driver'?'Where you\'ll stop':'Where she\'ll stop'}</div><div class="group">${row({icon:icn('bed','var(--green)'),title:`Tonight · ${esc(best.t[0])}`,sub:`Arriving ~${fT(best.arr,best.t[6])}`,extra:`<span class="fc" data-fc="${best.t[3]},${best.t[4]},${best.arr}">${fcText(best.t[3],best.t[4],best.arr)}</span>`,act:'stop',arg:0})}${P0.days.slice(1,6).map((d,j)=>{const i=j+1;return row({icon:icn('day','var(--blue)'),title:`${dayDate(i)} · ${esc(d.to[0])}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)||'Forecast…'}</span>`,act:'day',arg:i})}).join('')}</div><p class="foot">Later nights follow the ${S.dayH||8}-hours-a-day plan.</p>`:''}
+    ${best?`<div class="sec">${ROLE==='driver'?'Where you\'ll stop':'Where she\'ll stop'}</div><div class="group">${row({icon:icn('bed','var(--green)'),title:`Tonight · ${esc(best.t[0])}`,sub:`Arriving ~${fT(best.arr,best.t[6])}`,extra:`<span class="fc" data-fc="${best.t[3]},${best.t[4]},${best.arr}">${fcText(best.t[3],best.t[4],best.arr)}</span>`,act:'stop',arg:0})}${P0.days.map((d,i)=>[d,i]).filter(([d])=>d.off>=1&&d.off<=5).map(([d,i])=>row({icon:icn('day','var(--blue)'),title:`${dayLabel(d.off)} · ${esc(d.to[0])}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${d.off}">${fdText(d.to[3],d.to[4],d.off)||'Forecast…'}</span>`,act:'day',arg:i})).join('')}</div><p class="foot">Later nights follow the ${S.dayH||8}-hours-a-day plan.</p>`:''}
     <div class="sec">Road conditions ahead</div><div class="group">${sts.map(x=>row({icon:icn('road','#636366'),title:`${x} · ${S511[x][0]}`,href:S511[x][1]})).join('')}</div>`;
   const b=$('wxBadge'),n=A.filter(sevA).length||A.length;b.hidden=!n;b.textContent=n}
 function renderMore(){if(document.activeElement&&document.activeElement.closest('#moreBody input'))return;$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
@@ -254,6 +282,11 @@ function renderMore(){if(document.activeElement&&document.activeElement.closest(
   ${isDriver()?'':`<div class="sec">Van position</div><div class="group"><button class="row chev" data-act="setloc"><span class="rt"><b>Correct the van's position</b><small>Only if her phone hasn't checked in. Asks before changing anything.</small></span></button></div>`}
   <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r])=>`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`).join('')}</div>
   <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
+  <div class="sec">Nearby places</div><div class="group">
+    <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>How far off the route</b></span>${segc('npdetour',[['1','1 mi'],['3','3 mi'],['5','5 mi'],['10','10 mi']],S.np.detour)}</div>
+    <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>How far ahead</b></span>${segc('nprange',[['tonight','Tonight'],['tomorrow','Tomorrow'],['300','300 mi']],S.np.range)}</div>
+    <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>Chains</b><small>${({local:'Only local, independent places.',prefer:'Local first. Chains only where there\'s no local option nearby, marked "Chain".',all:'Everything, chains marked.'})[S.np.chains]}</small></span>${segc('npchains',[['local','Local only'],['prefer','Prefer local'],['all','Everything']],S.np.chains)}</div></div>
+  <p class="foot">Pick a category on the Map (gas, coffee, books, thrift, restrooms) to see places along the route.</p>
   <div class="sec">Map</div><div class="group">${layerRows()}</div>
   <div class="sec">${esc(TRIP.vehicle.replace(/^\d{4}\s+/,''))} notes</div><div class="group">${(TRIP.tips||[]).map(t=>row({title:esc(t[0]),sub:esc(t[1]),chev:false})).join('')}</div>
   <div class="sec">Sharing</div>`}
@@ -268,10 +301,10 @@ function refreshSheet(){if(SH&&!$('sheet').hidden&&!(document.activeElement&&doc
 {let y0=null,dy=0;const sh=document.querySelector('.sheet');for(const id of['grab','shT']){const e=id==='grab'?$('grab'):document.querySelector('.shead');e.addEventListener('pointerdown',ev=>{y0=ev.clientY;dy=0;sh.style.transition='none'});}
   window.addEventListener('pointermove',ev=>{if(y0==null)return;dy=Math.max(0,ev.clientY-y0);sh.style.transform=`translateY(${dy}px)`});
   window.addEventListener('pointerup',()=>{if(y0==null)return;y0=null;sh.style.transition='transform .2s';sh.style.transform='';if(dy>90)closeSheet()})}
-function sheetStop(i){const o=REC.out[+i];if(!o)return;const t=o.t,q=encodeURIComponent(`${t[0]}, ${t[1]}`),m=S.mile[S.route];
+function sheetStop(i,tmr){const RR=tmr?TREC:REC,o=RR.out[+i];if(!o)return;const t=o.t,q=encodeURIComponent(`${t[0]}, ${t[1]}`),m=tmr?(REC.out[0]?REC.out[0].t[2]:S.mile[S.route]):S.mile[S.route];
   openSheet(`${t[0]}, ${t[1]}`,`<p><span class="tag ${+i?'':'green'}">${esc(o.k)}</span> ${esc(SZ[t[5]])}. ${esc(o.why)}</p>
-  <div class="group">${row({title:'Distance',val:`${num(o.mi)} mi`,chev:false})}${row({title:'Driving time',val:fDur(o.tot),chev:false})}${row({title:'If leaving now',val:`~${fT(o.arr,t[6])}`,chev:false})}${row({title:'Forecast at arrival',extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)||'Loading…'}</span>`,chev:false})}</div>
-  <div class="btns">${+i?`<button class="btn fill" data-act="pick" data-arg="${i}">Make this today's stop</button>`:''}</div>
+  <div class="group">${row({title:'Distance',val:`${num(o.mi)} mi`,chev:false})}${row({title:'Driving time',val:fDur(o.tot),chev:false})}${tmr?row({title:'Forecast tomorrow',extra:`<span class="fcd" data-fd="${t[3]},${t[4]},1">${fdText(t[3],t[4],1)||'Loading…'}</span>`,chev:false}):row({title:'If leaving now',val:`~${fT(o.arr,t[6])}`,chev:false})+row({title:'Forecast at arrival',extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)||'Loading…'}</span>`,chev:false})}</div>
+  <div class="btns">${+i&&!tmr?`<button class="btn fill" data-act="pick" data-arg="${i}">Make this today's stop</button>`:''}</div>
   <div class="group" style="margin-top:12px">${row({icon:icn('bed','var(--blue)'),title:'Hotels nearby',href:`https://www.google.com/maps/search/hotels+near+${q}`})}${row({icon:icn('pin','var(--green)'),title:'RV parks nearby',href:`https://www.google.com/maps/search/rv+parks+near+${q}`})}${row({icon:icn('cloud','#5ac8fa'),title:'Full forecast',href:`https://forecast.weather.gov/MapClick.php?lat=${t[3]}&lon=${t[4]}`})}</div>
   <div class="sec">On the way</div><div class="group">${hazRows(m,t[2])||row({title:'Nothing notable',chev:false})}</div>`)}
 function sheetHaz(){const m=S.mile[S.route],best=REC.out[0],to=best?best.t[2]:m+300,hzs=R().hz.filter(h=>h[0]<to&&h[1]>m),sp=spotsIn(m,to);
@@ -283,16 +316,15 @@ function sheetAlert(id){const a=alertsAhead().find(x=>x.id===id);if(!a)return;co
 function sheetAlt(i){const a=ALTS[+i];if(!a)return;const m=S.mile[S.route],dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;const lv=(x,l)=>a.risk[x]?`<span class="tag ${a.risk[x]==2?'red':'orange'}">${a.risk[x]==2?'High':'Some'} ${l}</span> `:'';
   openSheet(a.n,`<p>${lv(0,'grade')}${lv(1,'wind')}${lv(2,'snow')}</p><div class="group">${row({title:'Splits off',val:esc(townNear(a.m0)[0]),chev:false})}${row({title:'Rejoins',val:esc(townNear(a.m1)[0]),chev:false})}${row({title:'Turn-off',val:a.m0>m?`in ${num(a.m0-m)} mi`:'passed',chev:false})}${row({title:'Distance',val:`${num(a.mi)} mi vs ${num(a.main)}`,chev:false})}${row({title:'Time',val:Math.abs(dt)<20?'About the same':`${dt<0?'Saves':'Adds'} ${fDur(Math.abs(dt))}`,chev:false})}</div>
   <p>${esc(a.note)}</p><div class="btns"><button class="btn fill" data-act="altmap" data-arg="${i}">${S.alt===+i?'Hide on map':'Show on map'}</button></div>`)}
-function sheetDay(i){i=+i;const d=plan(S.dayH||8).days[i];if(!d)return;const q=encodeURIComponent(`${d.to[0]}, ${d.to[1]}`);
-  openSheet(`Day ${i+1} · ${dayDate(i)}`,`<div class="group">${row({title:'From',val:esc(d.from[0]),chev:false})}${row({title:'To',val:`${esc(d.to[0])}, ${d.to[1]}`,chev:false})}${row({title:'Distance',val:`${num(d.mi)} mi`,chev:false})}${row({title:'Driving',val:fDur(d.tot),chev:false})}${row({title:'Forecast',extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${i}">${fdText(d.to[3],d.to[4],i)||(i>6?'Too far out to forecast':'Loading…')}</span>`,chev:false})}</div>
+function sheetDay(i){i=+i;const d=tripPlan(S.dayH||8).days[i];if(!d)return;const o=d.off;const q=encodeURIComponent(`${d.to[0]}, ${d.to[1]}`);
+  openSheet(`${dayLabel(o)}${o>1?'':' · '+dayDate(o)}`,`<div class="group">${row({title:'From',val:esc(d.from[0]),chev:false})}${row({title:'To',val:`${esc(d.to[0])}, ${d.to[1]}`,chev:false})}${row({title:'Distance',val:`${num(d.mi)} mi`,chev:false})}${row({title:'Driving',val:fDur(d.tot),chev:false})}${row({title:'Forecast',extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${o}">${fdText(d.to[3],d.to[4],o)||(o>6?'Too far out to forecast':'Loading…')}</span>`,chev:false})}</div>
   ${d.hz.length?`<p>Crosses ${d.hz.map(s=>esc(s[0])+(s[4]?` (${num(s[4])} ft)`:'')).join(', ')}.</p>`:''}
   <div class="group" style="margin-top:12px">${row({icon:icn('bed','var(--blue)'),title:`Hotels in ${esc(d.to[0])}`,href:`https://www.google.com/maps/search/hotels+near+${q}`})}${row({icon:icn('pin','var(--green)'),title:'RV parks nearby',href:`https://www.google.com/maps/search/rv+parks+near+${q}`})}</div>`)}
-function sheetPlaces(){const L=placesList(),B=REACH?REACH.B:[];openSheet('Places within reach',L.length?`<p>Drive times from the van, within your ${S.hrs} hours today.</p><div class="group">${L.map(x=>{const k=B.findIndex(b=>b>=x.dm);return row({icon:`<span class="icn" style="background:${k<0?'#8e8e93':bc(k,B.length)}">${k<0?'+':k+1}h</span>`,title:esc(x.q[0]),sub:`${esc(x.q[3])} · ${fDur(x.dm)} away`,href:`https://www.google.com/maps/dir/?api=1&destination=${x.q[1]},${x.q[2]}`})}).join('')}</div>`:'<p>Nothing on the list is within today\'s hours. Add hours or move the van.</p>')}
+function sheetPlaces(){const L=placesList(),B=REACH?REACH.B:[];openSheet('Places within reach',L.length?`<p>Drive times from the van, within the ${fH(hrsLeft())} left today.</p><div class="group">${L.map(x=>{const k=B.findIndex(b=>b>=x.dm);return row({icon:`<span class="icn" style="background:${k<0?'#8e8e93':bc(k,B.length)}">${k<0?'+':k+1}h</span>`,title:esc(x.q[0]),sub:`${esc(x.q[3])} · ${fDur(x.dm)} away`,href:`https://www.google.com/maps/dir/?api=1&destination=${x.q[1]},${x.q[2]}`})}).join('')}</div>`:'<p>Nothing on the list is within today\'s hours. Add hours or move the van.</p>')}
 function sheetLayers(){openSheet('Map layers',`<div class="group">${layerRows()}</div><div class="legend"><span><i style="background:#1b4f9c"></i>Route</span><span><i style="background:#e0334c"></i>Steep or windy</span><span><i style="background:#b45309"></i>Alternate</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span><span><i style="background:#f29a3f;opacity:.6"></i>Weather alert</span></div>${placesList().length?`<div class="group">${row({icon:icn('star','var(--purple)'),title:'Places within reach',val:String(placesList().length),act:'places'})}</div>`:''}`,sheetLayers)}
 function sheetSetLoc(){const I=posInfo(),ts=R().towns,ix=ts.indexOf(townNear(I.m));
   const drv=isDriver();openSheet(drv?'Where is the van?':'Correct the van\'s position',`<p style="margin-top:0">${esc(I.place)} · ${esc(I.sub)}</p>
-  ${drv?`<button class="btn fill big" data-act="gpsNow" style="width:100%">Use this phone's location</button>
-  <div style="margin-top:12px">${segc('drv',[['1','Driving'],['0','Stopped']],S.drv?'1':'0')}</div>`:'<p class="foot" style="margin:0 4px">Only needed if her phone hasn\'t checked in and you know where she is. Every change asks first.</p>'}
+  ${drv?`<button class="btn fill big" data-act="gpsNow" style="width:100%">Use this phone's location</button>`:'<p class="foot" style="margin:0 4px">Only needed if her phone hasn\'t checked in and you know where she is. Every change asks first.</p>'}
   <div class="sec">Tap a town</div><div class="chips">${ts.slice(Math.max(0,ix-2),Math.max(0,ix-2)+10).map(t=>`<button class="chip${t===townNear(I.m)&&Math.abs(t[2]-I.m)<4?' cur':''}" data-act="ci" data-arg="${ts.indexOf(t)}">${esc(t[0])}${t[2]>I.m+3?`<small>+${num(t[2]-I.m)}</small>`:''}</button>`).join('')}</div>
   <div class="sec">Paste coordinates or a map link</div><form id="geo" style="display:flex;gap:8px"><input class="field" id="geoIn" placeholder="35.19, -111.65" autocomplete="off" aria-label="Coordinates, map link or town"><button class="btn fill" style="flex:none" type="submit">Set</button></form>
   <div class="sec">Any town</div><select class="field" id="town">${ts.map((t,i)=>`<option value="${i}"${i===ix?' selected':''}>${esc(t[0])}, ${t[1]}</option>`).join('')}</select>
@@ -304,13 +336,14 @@ function showTab(t){if(!$('v-'+t))t='home';TAB=t;LS.set('tab',t);for(const v of 
   for(const b of document.querySelectorAll('.tabbar [data-go]'))b.toggleAttribute('aria-current',b.dataset.go===t),b.dataset.go===t&&b.setAttribute('aria-current','page');
   if(t==='map')requestAnimationFrame(()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(!mapShown&&W){mapShown=true;focusVan()}else if(vb&&W){const c=ctr();vb.h=vb.w*Hh/W;vb.y=c[1]-vb.h/2;apply();keepVan()}});
   wxCards();wxDays()}
-function update(full){REC=recs();renderHome();renderPlan();renderWeather();renderMore();renderJournal();renderMapBits();updatePub();{const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}wxCards();wxDays();wxAlerts();scheduleReach();keepVan();drawOverlay()}
+let TREC={out:[]};
+function update(full){REC=recs();{const b=REC.out[0];TREC=recs(b?b.t[2]:S.mile[S.route],S.dayH||8,null,'tomorrow')}if(NPCAT)setTimeout(()=>npLoad(),0);renderHome();renderPlan();renderWeather();renderMore();renderJournal();renderMapBits();updatePub();{const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}wxCards();wxDays();wxAlerts();scheduleReach();keepVan();drawOverlay()}
 function header(){document.title=`${TRIP.title} · Roofoos Travel`;$('homeLbl').textContent=ROLE==='driver'?'Drive':'Home'}
 function renderExtra(){renderMapBits();refreshSheet()}
 function setRoute(k){const old=S.route;if(k===old||!DATA[k])return;const t=townNear(S.mile[old]);S.route=k;S.alt=-1;const same=DATA[k].towns.find(x=>x[0]===t[0]);if(same&&!S.mile[k])S.mile[k]=same[2];rkey='';ALERTS=[];alAt=0;base();focusVan();update(true);save()}
 const moved=()=>{S.posAt=Date.now()};
-const estMile=()=>{const m=S.mile[S.route],dt=Date.now()-(S.posAt||0);if(!S.drv||!S.posAt||dt<20*60e3)return m;const cap=REC&&REC.out[0]&&REC.out[0].t[2]>m?REC.out[0].t[2]:total();return Math.min(cap,m+Math.min(S.hrs,dt/H)*S.speed)};
-function checkIn(mile,msg,ll,src){const prev=S.mile[S.route];S.mile[S.route]=Math.max(0,Math.min(total(),mile));milestones(prev,S.mile[S.route]);moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});FOLLOW=true;save();update();refreshSheet();if(msg)toast(msg)}
+const estMile=()=>{const m=S.mile[S.route],dt=Date.now()-(S.posAt||0);if(!S.drv||!S.posAt||dt<20*60e3)return m;const cap=REC&&REC.out[0]&&REC.out[0].t[2]>m?REC.out[0].t[2]:total();return Math.min(cap,m+Math.min(10,dt/H)*S.speed)};
+function checkIn(mile,msg,ll,src){const prev=S.mile[S.route];markDay(prev);S.mile[S.route]=Math.max(0,Math.min(total(),mile));milestones(prev,S.mile[S.route]);moved();const p=ll||ptAt(S.mile[S.route]);sendPos({t:Date.now(),lon:p[0],lat:p[1],mile:S.mile[S.route],src:src||'manual'});FOLLOW=true;save();update();refreshSheet();if(msg)toast(msg)}
 function parseLoc(t){t=String(t||'');let m=t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/)||t.match(/[?&](?:q|ll|query|destination|sll)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i)||t.match(/(-?\d{1,2}\.\d{2,})\s*[, ]\s*(-?\d{1,3}\.\d{2,})/);
   if(m){let la=+m[1],lo=+m[2];if(lo>0&&lo<130)lo=-lo;if(la>24&&la<50&&lo<-66&&lo>-125)return[lo,la]}
   m=t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*N[\s,]+(\d{2,3})°\s*(\d{1,2})['′]\s*([\d.]+)?["″]?\s*W/i);
@@ -331,13 +364,16 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'drv':S.drv=v==='1';moved();save();update();refreshSheet();break;
     case'ci':{const t=R().towns[+v];moveVan(`${t[0]}, ${t[1]}`,()=>checkIn(t[2],`Checked in at ${t[0]}.`,[t[4],t[3]],'town'));break}
     case'confirm':{const f=CONFIRM;CONFIRM=null;closeSheet();if(f)f();break}
-    case'hrs':S.hrs=Math.min(16,Math.max(.5,Math.round((S.hrs+ +v)*2)/2));save();update();break;
+    case'hrs':S.hrsSet={day:dayOf(Date.now()),v:Math.min(16,Math.max(0,Math.round((hrsLeft()+ +v)*2)/2))};save();update();break;
+    case'hrsauto':S.hrsSet=null;save();update();break;
+    case'dayh':S.dayH=Math.min(14,Math.max(1,Math.round(((S.dayH||8)+ +v)*2)/2));save();update();break;
+    case'tstop':sheetStop(v,true);break;
     case'spd':S.speed=Math.min(85,Math.max(30,S.speed+ +v));save();update();break;
     case'pace':S.dayH=+v;save();update();break;
     case'planseg':PLANSEG=v;renderPlan();wxDays();break;
     case'plantrip':PLANSEG='trip';showTab('plan');renderPlan();wxDays();break;
     case'stop':sheetStop(v);break;case'haz':sheetHaz();break;case'alert':sheetAlert(v);break;case'alt':sheetAlt(v);break;case'day':sheetDay(v);break;
-    case'pick':{const o=REC.out[+v];if(o){S.hrs=Math.max(.5,Math.ceil(o.tot/6+.01)/10);save();update();closeSheet();toast(`Today's stop: ${o.t[0]}.`)}break}
+    case'pick':{const o=REC.out[+v];if(o){S.hrsSet={day:dayOf(Date.now()),v:Math.max(.5,Math.ceil(o.tot/6+.01)/10)};save();update();closeSheet();toast(`Today's stop: ${o.t[0]}.`)}break}
     case'altmap':{const i=+v;S.alt=S.alt===i?-1:i;if(S.alt>=0)S.show.alts=true;drawAlts();save();closeSheet();if(S.alt>=0){const al=ALTS[i];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of al.line){const[x,y]=P(q);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}showTab('map');requestAnimationFrame(()=>{const W=svg.clientWidth||400,Hh=svg.clientHeight||600,ar=W/Hh;let w=Math.max((x1-x0)*1.4+.5,((y1-y0)*1.4+.5)*ar);FOLLOW=false;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-w/ar/2,w,h:w/ar};apply();renderMapBits()})}update();break}
     case'role':ROLE=v;LS.set('role',ROLE);header();update();break;
     case'status':{const st=STX[v];S.status={k:v,t:Date.now()};S.drv=v==='road';moved();save();update();addPost({kind:'status',text:v},true);if(v==='fuel')sheetExpense('gas','Gas / food stop','Skip');else if(v==='night')sheetExpense('lodging','Done for the night','Skip');else toast(st[1]);break}
@@ -352,6 +388,9 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'share':S.share=v;save();update();refreshSheet();toast(({town:'Family sees the nearest town.',exact:'Family sees the exact position.',delayed:'Family sees where you were about 45 minutes ago.',hidden:'Location hidden from family.'})[v]);break;
     case'sharefam':sheetShare();break;case'famcopy':famCopy();break;case'famshare':famShare();break;case'diag':copyDiag();break;
     case'help':sheetHelp();break;
+    case'npcat':NPCAT=NPCAT===v?null:v;LS.set('npcat',NPCAT);NP={key:'',list:[],loading:false,err:false};renderMapBits();drawOverlay();npLoad();break;
+    case'nplist':if(NP.err)npLoad(true);else sheetNP();break;case'npone':sheetNPOne(v);break;case'nprefresh':npLoad(true);break;
+    case'npdetour':S.np={...S.np,detour:+v};save();update();break;case'nprange':S.np={...S.np,range:v};save();update();break;case'npchains':S.np={...S.np,chains:v};save();update();break;
     case'install':if(INSTALL&&b.closest('#sheet')){INSTALL.prompt();INSTALL.userChoice.finally(()=>{INSTALL=null;closeSheet();renderMore()})}else sheetInstall();break;
     case'auto':sheetAuto();break;case'autocopy':(async()=>{try{await navigator.clipboard.writeText($('autoUrl').value);toast('Link copied. Paste it into Get Contents of URL.')}catch(e){$('autoUrl').select();toast('Select the link and copy it.')}})();break;
     case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
@@ -458,8 +497,8 @@ function milestones(prev,next){if(next-prev<=0||next-prev>400)return;const r=R()
   for(const[mkey,text]of out)addPost({kind:'milestone',text,mkey},true)}
 
 // --- what the family page reads from the shared state
-function updatePub(){if(!REC||!REC.out[0])return;const p=plan(S.dayH||8),n=p.days.length,A=alertsAhead();
-  const pub={tonight:REC.out[0].t[0],arrive:n?dayDate(n-1):'',wx:A.length?`${A[0].ev} ${townNear(A[0].m0)===townNear(A[0].m1)?'near '+townNear(A[0].m0)[0]:`${townNear(A[0].m0)[0]} → ${townNear(A[0].m1)[0]}`}`:''};
+function updatePub(){if(!REC||!REC.out[0])return;const p=tripPlan(S.dayH||8),n=p.days.length,A=alertsAhead();
+  const pub={tonight:REC.out[0].t[0],arrive:n?dayDate(p.days[n-1].off):'',wx:A.length?`${A[0].ev} ${townNear(A[0].m0)===townNear(A[0].m1)?'near '+townNear(A[0].m0)[0]:`${townNear(A[0].m0)[0]} → ${townNear(A[0].m1)[0]}`}`:''};
   if(!same(pub,S.pub||{})){S.pub=pub;save()}}
 
 // ---------- expenses: private journal entries with an amount ----------
@@ -494,14 +533,15 @@ const HELP={
   ['route','var(--green)','Automatic check-ins','Set it up once in Settings and your phone checks in on its own when you open Maps or plug in.','more'],
   ['flag','var(--green)','Set your status','Gas / food and Done for the night also let you log what you spent.','home'],
   ['star','var(--purple)','Say how you feel','Pick a face and your energy. "Tired" lets your co-pilot know.','home'],
-  ['bed','var(--orange)','Where to stop tonight','Plan › Today: set the hours you have left and get the best town, with the forecast.','plan'],
+  ['bed','var(--orange)','Where to stop tonight','Plan › Today works out the hours you have left by itself. Tomorrow lets you try different hours for the next day.','plan'],
+  ['star','#ff2d55','Find coffee, books, gas…','On the Map, tap a category to see places along the route. Local spots first.','map'],
   ['warn','var(--red)','Weather and hazards','The Weather badge counts alerts ahead. Next hazard is on your Drive screen.','wx'],
   ['day','#5ac8fa','Notes, photos, messages','Family sees notes and photos. Messages go only to your co-pilot.','jr'],
   ['road','#636366','Share with family','Drive › Share with family gives you one link to send. You choose how exact the location is.','home']],
  copilot:[
   ['pin','var(--blue)','Where she is','The dot on Overview: green is live or recent, grey older, orange stale.','home'],
   ['route','var(--green)','Her position updates itself','From her phone and its automatic check-ins. If it\'s wrong, Settings › Correct the van\'s position.','more'],
-  ['bed','var(--orange)','Plan her stops','Plan › Today for tonight, Whole trip for hours a day, arrival and alternates.','plan'],
+  ['bed','var(--orange)','Plan her stops','Plan › Today (hours left work themselves out), Tomorrow to try different hours, Whole trip for arrival and alternates.','plan'],
   ['warn','var(--red)','Weather ahead','Alerts on the next 600 miles and forecasts where she\'ll stop.','wx'],
   ['day','var(--purple)','Messages and journal','Her statuses, mood, photos and spending. Message her from Overview.','jr'],
   ['road','#636366','Share with family','Overview › Share with family: one link for everyone, view-only.','home']]};
@@ -568,6 +608,53 @@ let CONFIRM=null;
 function confirmSheet(title,text,ok,fn,danger){CONFIRM=fn;openSheet(title,`<p style="margin-top:0">${text}</p><button class="btn fill big${danger?' danger':''}" data-act="confirm" style="width:100%">${ok}</button><button class="btn" data-act="close" style="width:100%;margin-top:8px">Cancel</button>`)}
 function moveVan(desc,fn){if(isDriver())return fn();confirmSheet('Move the van?',`This puts the van at <b>${esc(desc)}</b> for everyone, including the family page. Her phone normally does this on its own.`,'Move the van',fn)}
 
+// ---------- places along the route (OpenStreetMap), local spots first ----------
+const NPC=[['gas','Gas','⛽','#ff9500',['["amenity"="fuel"]']],['coffee','Coffee','☕','#a2845e',['["amenity"="cafe"]']],['books','Books','📚','#5856d6',['["shop"="books"]']],
+  ['thrift','Thrift','👕','#34c759',['["shop"~"^(second_hand|charity)$"]']],['rest','Restrooms','🚻','#007aff',['["highway"~"^(rest_area|services)$"]','["amenity"="toilets"]']]];
+const NPX=Object.fromEntries(NPC.map(c=>[c[0],c]));
+// OpenStreetMap tags most chains with a brand; this list catches the ones that aren't tagged.
+const CHAINS=/^(starbucks|dunkin|dutch bros|peet'?s|tim hortons|caribou|scooter'?s|biggby|black rifle|mcdonald'?s|barnes ?(&|and) ?noble|books-a-million|half price books|goodwill|salvation army|savers|value village|deseret industries|america'?s thrift|love'?s|pilot|flying j|ta\b|ta travel|petro|chevron|shell|arco|maverik|sinclair|conoco|phillips 66|exxon|mobil|valero|76\b|kum ?& ?go|casey'?s|quiktrip|circle k|speedway|sapp bros|kwik trip|buc-?ee'?s|7-eleven|bp\b|marathon|sunoco|murphy usa|costco|walmart|sam'?s club|safeway|kroger|loaf ?'?n'? ?jug|allsup'?s|holiday stationstores?)/i;
+const isChain=t=>!!(t.brand||t['brand:wikidata'])||CHAINS.test(t.name||'')||CHAINS.test(t.operator||'');
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'],NPCHUNK=60,npMem={};
+let NPCAT=LS.get('npcat',null),NP={key:'',list:[],loading:false,err:false};
+const keepTags=t=>{const o={};for(const k of['name','brand','brand:wikidata','operator','opening_hours','website','contact:website','phone','contact:phone','addr:city','highway','amenity','shop','access'])if(t[k])o[k]=String(t[k]).slice(0,160);return o};
+function npRange(){const m=S.mile[S.route],end=total(),b0=REC.out[0],b1=TREC.out[0];const to=S.np.range==='tonight'?(b0?b0.t[2]:m+150):S.np.range==='tomorrow'?(b1?b1.t[2]:b0?b0.t[2]:m+300):m+300;return[Math.max(0,m-3),Math.min(end,Math.max(to,m+40))]}
+async function npChunk(cat,ci,rad){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;if(npMem[k])return npMem[k];const c=LS.get('np:'+k,null);if(c&&Date.now()-c.t<7*D)return npMem[k]=c.els;
+  const pts=[];for(let x=ci*NPCHUNK;x<=(ci+1)*NPCHUNK+2;x+=3)pts.push(ptAt(Math.min(x,total())));
+  const line=pts.map(p=>`${p[1].toFixed(4)},${p[0].toFixed(4)}`).join(','),r=Math.round(rad*1609);
+  const q=`[out:json][timeout:25];(${NPX[cat][4].map(f=>`nwr(around:${r},${line})${f};`).join('')});out center tags 400;`;let err;
+  for(const u of OVERPASS){try{const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'content-type':'application/x-www-form-urlencoded'}});if(!res.ok)throw new Error('http '+res.status);
+    const j=await res.json(),els=(j.elements||[]).map(e=>({id:e.type[0]+e.id,lat:e.lat!=null?e.lat:e.center&&e.center.lat,lon:e.lon!=null?e.lon:e.center&&e.center.lon,tg:keepTags(e.tags||{})})).filter(e=>e.lat!=null);
+    LS.set('np:'+k,{t:Date.now(),els});return npMem[k]=els}catch(e){err=e}}throw err}
+async function npLoad(force){if(!NPCAT){NP={key:'',list:[],loading:false,err:false};return}
+  const cat=NPCAT,[a,b]=npRange(),rad=S.np.detour,key=[S.route,cat,Math.floor(a/20),Math.round(b/20),rad,S.np.chains].join('|');
+  if(!force&&key===NP.key&&!NP.err)return;if(NP.loading&&NP.key===key&&!force)return;
+  NP={key,list:NP.list&&NP.cat===cat?NP.list:[],cat,loading:true,err:false};renderMapBits();
+  try{const cis=[];for(let ci=Math.floor(a/NPCHUNK);ci<=Math.floor(b/NPCHUNK);ci++)cis.push(ci);
+    if(force)for(const ci of cis){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;delete npMem[k];LS.del('np:'+k)}
+    let els=[];for(const ci of cis)els=els.concat(await npChunk(cat,ci,rad));
+    const seen=new Set(),out=[];
+    for(const e of els){if(seen.has(e.id))continue;seen.add(e.id);const t=e.tg;if(t.access==='private')continue;
+      const name=t.name||(cat==='rest'?(t.highway==='rest_area'?'Rest area':t.highway==='services'?'Service plaza':'Public restroom'):'');if(!name)continue;
+      const[x,y]=P([e.lon,e.lat]),mi=snap(x,y),off=hv(e.lon,e.lat,...ptAt(mi));if(off>rad+.25||mi<a||mi>b)continue;
+      out.push({id:e.id,name,chain:isChain(t),mile:mi,off,lat:e.lat,lon:e.lon,tg:t})}
+    const seg=x=>Math.floor(x.mile/25),local=new Set(out.filter(x=>!x.chain).map(seg));
+    const list=out.filter(x=>!x.chain||S.np.chains==='all'||(S.np.chains==='prefer'&&!local.has(seg(x)))).sort((p,q)=>p.mile-q.mile);
+    if(NPCAT===cat)NP={key,list,cat,loading:false,err:false}}
+  catch(e){if(NPCAT===cat)NP={key:'',list:[],cat,loading:false,err:true}}
+  renderMapBits();drawOverlay();refreshSheet()}
+function npTitle(){const c=NPX[NPCAT];return c?`${c[2]} ${c[1]}`:''}
+const RANGE_TXT={tonight:'through tonight\'s stop',tomorrow:'through tomorrow\'s stop','300':'for the next 300 miles'};
+function sheetNP(){const c=NPX[NPCAT];if(!c)return;const m=S.mile[S.route];
+  openSheet(`${c[2]} ${c[1]} along the way`,`<p style="margin-top:0">Within ${S.np.detour} mi of the route, ${RANGE_TXT[S.np.range]||''}. ${S.np.chains==='local'?'Local places only.':S.np.chains==='prefer'?'Local places first; chains only where there\'s nothing local nearby.':'Local places and chains.'}</p>
+  ${NP.loading?'<p>Searching…</p>':NP.err?'<p>Couldn\'t reach OpenStreetMap right now. Try Refresh in a moment.</p>':NP.list.length?`<div class="group">${NP.list.map((x,i)=>row({icon:`<span class="emo" style="font-size:22px">${c[2]}</span>`,title:`${esc(x.name)} <span class="tag ${x.chain?'':'green'}">${x.chain?'Chain':'Local'}</span>`,sub:`${x.mile-m<1?'Here':`In ${num(x.mile-m)} mi`} · ${x.off<.3?'right on the route':`${x.off.toFixed(1)} mi off`} · near ${esc(townNear(x.mile)[0])}${x.tg.opening_hours?` · ${esc(x.tg.opening_hours.slice(0,40))}`:''}`,act:'npone',arg:i})).join('')}</div>`:'<p>Nothing found. Try a wider distance in the options.</p>'}
+  <div class="btns"><button class="btn" data-act="nprefresh">Refresh</button><button class="btn" data-go="more">Search options</button></div><p class="foot">From OpenStreetMap. Small or new places can be missing, and hours aren't always listed.</p>`,sheetNP)}
+function sheetNPOne(i){const x=NP.list[+i];if(!x)return;const c=NPX[NPCAT],m=S.mile[S.route],t=x.tg,web=t.website||t['contact:website'],ph=t.phone||t['contact:phone'];
+  openSheet(x.name,`<p style="margin-top:0"><span class="tag ${x.chain?'':'green'}">${x.chain?'Chain':'Local'}</span> ${c[1]}${t['addr:city']?` in ${esc(t['addr:city'])}`:` near ${esc(townNear(x.mile)[0])}`}</p>
+  <div class="group">${row({title:'Ahead',val:x.mile-m<1?'Here':`${num(x.mile-m)} mi · ${fDur(miToMin(x.mile-m))}`,chev:false})}${row({title:'Off the route',val:x.off<.3?'Right on it':`${x.off.toFixed(1)} mi`,chev:false})}${t.opening_hours?row({title:'Hours',sub:esc(t.opening_hours),chev:false}):''}${ph?row({title:'Phone',val:esc(ph),chev:false}):''}${web&&/^https?:\/\//.test(web)?row({title:'Website',href:web}):''}</div>
+  <div class="btns"><a class="btn fill" href="https://maps.apple.com/?daddr=${x.lat},${x.lon}&dirflg=d" target="_blank" rel="noopener">Apple Maps</a><a class="btn fill" href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}" target="_blank" rel="noopener">Google Maps</a></div>
+  <p class="foot">Opening directions starts a new route in your map app. To keep your current route, add it as a stop there instead.</p>`)}
+
 // ---------- sign-in + API ----------
 let KEY=LS.get('key','');
 {const h=location.hash.match(/key=([^&]+)/);if(h){KEY=decodeURIComponent(h[1]);LS.set('key',KEY);history.replaceState(null,'',location.pathname+location.search)}}
@@ -629,7 +716,7 @@ function onFix(pos,force){const c=pos.coords,t=pos.timestamp||Date.now(),lat=c.l
   const cur=(()=>{const[x,y]=P([lon,lat]),mi=snap(x,y);return{k:S.route,mi,off:hv(lon,lat,...ptAt(mi))}})();
   let use=cur,note='';if(cur.off>20){const nr=nearestRoute(lon,lat);if(nr.k!==S.route&&nr.off<8){use=nr;note=` Switched to ${DATA[nr.k].name}.`}}
   if(use.k!==S.route){S.route=use.k;S.alt=-1;rkey='';base()}
-  {const prev=S.mile[S.route],nx=Math.max(0,Math.min(total(),use.mi));S.mile[S.route]=nx;if(use.k===cur.k)milestones(prev,nx)}S.posAt=t;S.gps={t,lat,lon,acc:Math.round(c.accuracy||0),spd:spd==null?null:Math.round(spd),live:LIVE};
+  {const prev=S.mile[S.route],nx=Math.max(0,Math.min(total(),use.mi));markDay(prev);S.mile[S.route]=nx;if(use.k===cur.k)milestones(prev,nx)}S.posAt=t;S.gps={t,lat,lon,acc:Math.round(c.accuracy||0),spd:spd==null?null:Math.round(spd),live:LIVE};
   if(spd!=null)S.drv=spd>4;
   const moved=lastSent?hv(lon,lat,lastSent.lon,lastSent.lat):1e9;
   if(force||!lastSent||t-lastSent.t>120e3||moved>1){lastSent={t,lat,lon};sendPos({t,lat,lon,acc:c.accuracy,spd,mile:S.mile[S.route],src:'gps'});save()}else persist();

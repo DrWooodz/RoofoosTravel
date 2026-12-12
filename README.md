@@ -23,9 +23,15 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
   ahead. On the co-pilot's phone, where the van is, how fresh that is, trip progress, tonight's stop, alerts,
   the next hazard and arrival. Each phone picks its role once (changeable in Settings).
 - **Map**: full-screen route map with the van, trail, alternates, reach rings and places; layers in a sheet.
-- **Plan**: *Today* (hours left, where to stop, what's on the way) and *Whole trip* (hours a day → days and
-  arrival, day by day with forecasts, alternate routes).
+- **Plan**: *Today* (hours left today work themselves out from where the day started, with a per-day
+  override), *Tomorrow* (from tonight's stop: try hours for tomorrow, where to stop, hazards, alerts,
+  forecast) and *Whole trip* (today's leg, then hours a day → days and arrival, alternates, spending).
 - **Weather**: NWS alerts on the next 600 miles, forecasts where she'll stop, state road-condition links.
+- **Nearby places**: category chips on the Map (gas, coffee, books, thrift, restrooms/rest areas) show places
+  along the route from OpenStreetMap, local and independent first; chains appear only where there's no local
+  option in that 25-mile stretch, marked "Chain". Settings › Nearby places: how far off the route (1–10 mi),
+  how far ahead (tonight's stop, tomorrow's stop, 300 mi), and local only / prefer local / everything.
+  Results are cached on the phone for a week.
 - **Journal**: statuses, mood, notes, photos, milestones (state lines, summits, halfway), family cheers, and
   private messages between driver and co-pilot.
 - **Expenses**: tapping *Gas / food* or *Done for the night* offers a skippable "log it" sheet (amount, gallons

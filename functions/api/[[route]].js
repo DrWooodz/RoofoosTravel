@@ -241,7 +241,10 @@ async function checkin({ env, request, url, trip, getState, body }) {
   const hours = last ? (now - last.t) / 3600e3 : 0, v = last && hours > 0.02 && hours < 3 ? movedMi / hours : null, spd = v != null && v < 100 ? v : null;   // ignore impossible speeds
   const driving = spd != null ? spd > 8 : !!st.drv;
 
-  const patch = { autoTry: { t: now, res: 'ok' }, route: key, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
+  // Note where the day started (used for "driving left today"): local day at the van's time zone.
+  const tz = townBefore(r, mile)[6], day = Math.floor((now + tz * 3600e3) / 86400e3);
+  const dayStart = st.dayStart && st.dayStart.day === day ? st.dayStart : { day, mile: prev != null ? prev : mile };
+  const patch = { autoTry: { t: now, res: 'ok' }, dayStart, route: key, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
   const next = merge(st, patch), at = Math.max(now, cur.at + 1);
   const stmts = [
     env.DB.prepare('INSERT INTO state (trip, json, at) VALUES (?, ?, ?) ON CONFLICT(trip) DO UPDATE SET json = excluded.json, at = excluded.at').bind(trip, JSON.stringify(next), at),

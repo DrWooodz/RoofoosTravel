@@ -17,39 +17,43 @@ const fD=(t,tz)=>{const d=L(t,tz);return `${WD[d.getUTCDay()]} ${MO[d.getUTCMont
 const fDur=m=>{m=Math.max(0,Math.round(m));return m<60?`${m} min`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
 const num=n=>Math.round(n).toLocaleString('en-US');
 const zeroMiles=()=>Object.fromEntries(Object.keys(DATA).map(k=>[k,0]));
-function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrsSet:null,dayStart:null,np:{detour:3,range:'tomorrow',chains:'prefer'},speed:65,dayH:8,share:'town',names:{driver:'',copilot:''},seen:{},status:null,mood:null,pub:{},show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1}}
+function fresh(){return{v:5,at:0,route:TRIP.default,mile:zeroMiles(),posAt:0,drv:false,gps:null,hrsSet:null,dayStart:null,np:{detour:3,range:'tomorrow',chains:'prefer'},speed:65,dayH:8,share:'town',names:{driver:'',copilot:''},seen:{},status:null,mood:null,pub:{},show:{reach:false,alts:true,poi:true,roads:false,trail:true},alt:-1,via:{}}}
 function fix(o){o=o||{};const v=o.v||0;o=Object.assign(fresh(),o);o.show=Object.assign(fresh().show,o.show||{});o.mile=Object.assign(zeroMiles(),o.mile||{});
   if(v<3){for(const k in SC)o.mile[k]=(o.mile[k]||0)*SC[k];if(o.speed==60)o.speed=65}
   if(v<4){if(o.plan==='nonstop')o.dayH=0;for(const k of['plan','when','dep','startH','endH','brkEvery','brkMin'])delete o[k];o.v=4}
   if(v<5){o.show.reach=false;o.show.roads=false;o.v=5}
   delete o.hrs;o.np=Object.assign({detour:3,range:'tomorrow',chains:'prefer'},o.np||{});
-  if(!DATA[o.route])o.route=TRIP.default;return o}
+  if(!DATA[o.route])o.route=TRIP.default;{const v={};for(const k in DATA)v[k]=validVia(TRIP,k,(o.via||{})[k]);o.via=v}return o}
 let S;try{S=fix(JSON.parse(localStorage.getItem(K)))}catch(e){S=fresh()}
-const R=()=>DATA[S.route],total=()=>{const c=R().cum;return c[c.length-1]};
+// the route being driven: the main route with any alternates she's taking spliced in (via.js)
+let RC={k:null,r:null};const R=()=>{const v=S.via[S.route]||[],k=S.route+':'+v.join(',');if(k!==RC.k)RC={k,r:viaRoute(TRIP,S.route,v)};return RC.r},total=()=>{const c=R().cum;return c[c.length-1]};
 // position helpers
 function ptAt(m){const r=R(),c=r.cum;let i=1;while(i<c.length-1&&c[i]<m)i++;const a=r.line[i-1],b=r.line[i],t=c[i]-c[i-1]?(m-c[i-1])/(c[i]-c[i-1]):0;return[a[0]+(b[0]-a[0])*Math.max(0,Math.min(1,t)),a[1]+(b[1]-a[1])*Math.max(0,Math.min(1,t))]}
 const townBefore=m=>{const ts=R().towns;let b=ts[0];for(const t of ts)if(t[2]<=m+0.5)b=t;return b};
 const townNear=m=>R().towns.reduce((b,t)=>Math.abs(t[2]-m)<Math.abs(b[2]-m)?t:b);
 // drive math: minutes of driving that fit in a budget incl. breaks, and the reverse
 const driveFit=b=>b;
-const miToMin=mi=>mi/S.speed*60;
+// two-lane alternates are slower: time-miles count each of their miles as 1/sf
+const tmi=(a,b)=>{let d=b-a;for(const s of R().slow){const o=Math.min(b,s[1])-Math.max(a,s[0]);if(o>0)d+=o*(1/s[2]-1)}return d};
+const mMin=(a,b)=>tmi(a,b)/S.speed*60,miToMin=mi=>{const m=S.mile[S.route];return mMin(m,m+mi)};
+const reachMi=(m,bud)=>{if(!R().slow.length)return m+bud;let lo=m,hi=m+bud*2;for(let k=0;k<32;k++){const md=(lo+hi)/2;if(tmi(m,md)<bud)lo=md;else hi=md}return lo};
 
 const isHigh=(a,b)=>R().hz.filter(h=>h[0]<b&&h[1]>a&&(h[2]==2||h[3]==2));
 const spotsIn=(a,b)=>R().spots.filter(s=>s[1]>a&&s[1]<=b);
 // choose a stop for a reach of `maxMi` from mile m
-function pick(m,maxMi){const ts=R().towns.filter(t=>t[2]>m+5),end=total();if(m+maxMi>=end-3)return ts[ts.length-1];
-  const tol=30/60*S.speed,tgt=m+maxMi;let c=ts.filter(t=>t[2]<=tgt+tol&&t[2]>=tgt-1.5*tol&&t[5]>=2);if(c.length)return c.reduce((b,t)=>Math.abs(t[2]-tgt)<Math.abs(b[2]-tgt)?t:b);c=ts.filter(t=>t[2]<=tgt&&t[5]>=2);if(c.length)return c[c.length-1];c=ts.filter(t=>t[2]<=m+maxMi);if(c.length)return c[c.length-1];return ts[0]}
+function pick(m,maxMi){const ts=R().towns.filter(t=>t[2]>m+5),end=total(),tgt=reachMi(m,maxMi);if(tgt>=end-3)return ts[ts.length-1];
+  const tol=30/60*S.speed;let c=ts.filter(t=>t[2]<=tgt+tol&&t[2]>=tgt-1.5*tol&&t[5]>=2);if(c.length)return c.reduce((b,t)=>Math.abs(t[2]-tgt)<Math.abs(b[2]-tgt)?t:b);c=ts.filter(t=>t[2]<=tgt&&t[5]>=2);if(c.length)return c[c.length-1];c=ts.filter(t=>t[2]<=tgt);if(c.length)return c[c.length-1];return ts[0]}
 // Stop suggestions from mile m with `hrs` of driving. t0 = departure time for arrival estimates (null = unknown).
 function recs(m=S.mile[S.route],hrs=hrsLeft(),t0=Date.now(),when='today'){
   const budget=hrs*60,reach=budget*S.speed/60,ts=R().towns,end=total();
-  const opt=(t,k,why)=>{const mi=t[2]-m,tot=miToMin(mi);return{t,k,why,mi,tot,arr:t0?t0+tot*60e3:null,over:tot-budget}};
+  const opt=(t,k,why)=>{const mi=t[2]-m,tot=mMin(m,t[2]);return{t,k,why,mi,tot,arr:t0?t0+tot*60e3:null,over:tot-budget}};
   const out=[];if(budget<15||m>=end-3)return{out,reach,t0,none:true};const best=pick(m,reach);if(!best)return{out,reach,t0};
   const fin=best[2]>=end-1;out.push(opt(best,fin?'Destination':'Best match',fin?`${R().towns[R().towns.length-1][0]} is within ${when}'s hours.`:best[5]>=2?`Town with lodging closest to ${when}'s hours.`:'Only small towns in range; book ahead.'));
   if(!fin){
-    const late=spotsIn(m,best[2]).filter(s=>isHigh(s[1]-1,s[1]+1).length&&miToMin(s[1]-m)>budget-90);
+    const late=spotsIn(m,best[2]).filter(s=>isHigh(s[1]-1,s[1]+1).length&&mMin(m,s[1])>budget-90);
     if(late.length){const s=late[0],ok=ts.filter(t=>t[2]>m+5&&t[2]<s[1]-3&&t[5]>=2);if(ok.length){const o=ok[ok.length-1];if(o!==best)out.push(opt(o,`Before ${s[0]}`,`Take ${s[0]}${s[4]?` (${num(s[4])} ft)`:''} at the start of a day, not the end.`))}}
     const nx=ts.find(t=>t[2]>best[2]&&t[5]>=2);if(nx){const o=opt(nx,'A bit further','');if(o.over<=60){o.why=`About ${fDur(o.over)} more${nx[5]==3?', bigger city':''}.`;out.push(o)}}
-    if(best[5]<3){const big=ts.filter(t=>t[2]>m+5&&t[2]<best[2]&&t[5]==3).pop();if(big&&miToMin(best[2]-big[2])<=75&&!out.some(x=>x.t===big))out.push(opt(big,'Bigger city, earlier','Most lodging and services if weather turns.'))}}
+    if(best[5]<3){const big=ts.filter(t=>t[2]>m+5&&t[2]<best[2]&&t[5]==3).pop();if(big&&mMin(big[2],best[2])<=75&&!out.some(x=>x.t===big))out.push(opt(big,'Bigger city, earlier','Most lodging and services if weather turns.'))}}
   return{out,reach,t0};
 }
 // ---------- hours left today, worked out from where the day started ----------
@@ -58,17 +62,17 @@ const dayOf=t=>dIdx(t,townBefore(S.mile[S.route])[6]);
 function todayLeft(pace=S.dayH||10){const m=S.mile[S.route],day=dayOf(Date.now());
   if(S.status&&S.status.k==='night'&&dayOf(S.status.t)===day)return{hrs:0,done:true,auto:true};
   if(S.hrsSet&&S.hrsSet.day===day)return{hrs:S.hrsSet.v,auto:false};
-  const start=S.dayStart&&S.dayStart.day===day?S.dayStart.mile:m,driven=Math.max(0,m-start)/S.speed;
+  const start=S.dayStart&&S.dayStart.day===day?S.dayStart.mile:m,driven=Math.max(0,tmi(start,m))/S.speed;
   return{hrs:Math.max(0,Math.round((pace-driven)*4)/4),auto:true,driven}}
 const hrsLeft=()=>todayLeft().hrs;
 function markDay(prev){const day=dayOf(Date.now());if(!S.dayStart||S.dayStart.day!==day)S.dayStart={day,mile:prev}}
 const fH=h=>h%1?`${Math.floor(h)}h ${Math.round(h%1*60)}m`:`${h} h`;
 // The whole plan: today's leg (hours left today), then h hours a day (0 = non-stop). Each day knows its offset.
 function tripPlan(h){const end=total(),m0=S.mile[S.route],days=[];
-  if(!h)return{days:[{off:0,from:townBefore(m0),to:R().towns[R().towns.length-1],mi:end-m0,tot:miToMin(end-m0),hz:spotsIn(m0,end)}],ns:true};
+  if(!h)return{days:[{off:0,from:townBefore(m0),to:R().towns[R().towns.length-1],mi:end-m0,tot:mMin(m0,end),hz:spotsIn(m0,end)}],ns:true};
   let m=m0,g=0;const th=todayLeft(h).hrs;
-  if(th>=.25&&m0<end-3){const s=pick(m0,th*S.speed);if(s&&s[2]>m0+1){days.push({off:0,from:townBefore(m0),to:s,mi:s[2]-m0,tot:miToMin(s[2]-m0),hz:spotsIn(m0,s[2])});m=s[2]}}
-  let off=1;while(m<end-1&&g++<40){const s=pick(m,h*S.speed);if(!s||s[2]<=m+1)break;days.push({off,from:townBefore(m),to:s,mi:s[2]-m,tot:miToMin(s[2]-m),hz:spotsIn(m,s[2])});m=s[2];off++}
+  if(th>=.25&&m0<end-3){const s=pick(m0,th*S.speed);if(s&&s[2]>m0+1){days.push({off:0,from:townBefore(m0),to:s,mi:s[2]-m0,tot:mMin(m0,s[2]),hz:spotsIn(m0,s[2])});m=s[2]}}
+  let off=1;while(m<end-1&&g++<40){const s=pick(m,h*S.speed);if(!s||s[2]<=m+1)break;days.push({off,from:townBefore(m),to:s,mi:s[2]-m,tot:mMin(m,s[2]),hz:spotsIn(m,s[2])});m=s[2];off++}
   return{days}}
 const dayLabel=off=>off===0?'Today':off===1?'Tomorrow':dayDate(off);
 // ---------- map ----------
@@ -81,12 +85,14 @@ const pathOf=pts=>'M'+pts.map(p=>P(p).map(v=>v.toFixed(3)).join(',')).join('L');
 function fit(m0,m1){const r=R();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;r.line.forEach((p,i)=>{if(r.cum[i]<m0||r.cum[i]>m1)return;const[x,y]=P(p);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
   const W=svg.clientWidth||600,Hh=svg.clientHeight||400,pw=(x1-x0)*1.15+.6,ph=(y1-y0)*1.25+.8,ar=W/Hh;let w=Math.max(pw,ph*ar),h=w/ar;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2+h*.04,w,h};apply()}
 function apply(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);drawOverlay()}
-function base(){svg.innerHTML='';G.st=el('g',{},svg);G.rd=el('g',{},svg);G.reach=el('g',{},svg);G.alt=el('g',{},svg);G.wx=el('g',{},svg);G.rt=el('g',{},svg);G.tr=el('g',{},svg);G.ov=el('g',{},svg);drawRoads();drawReach();drawAlts();drawTrail();drawWxMap();
-  if(states)for(const s of states)el('path',{d:s.r.map(r=>pathOf(r)+'Z').join(''),fill:'var(--land)',stroke:'var(--mute)','stroke-opacity':.45,'stroke-width':1,'vector-effect':'non-scaling-stroke'},G.st);
-  for(const k in DATA){if(k===S.route)continue;el('path',{d:pathOf(DATA[k].line),fill:'none',stroke:'var(--mute)','stroke-opacity':.5,'stroke-width':2.5,'stroke-dasharray':'5 5','vector-effect':'non-scaling-stroke'},G.rt)}
-  const r=R();el('path',{d:pathOf(r.line),fill:'none',stroke:'#fff','stroke-width':8,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke','stroke-opacity':.8},G.rt);
-  el('path',{d:pathOf(r.line),fill:'none',stroke:'#1b4f9c','stroke-width':4.5,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},G.rt);
-  for(const h of r.hz)if(h[2]==2||h[3]==2){const pts=r.line.filter((p,i)=>r.cum[i]>=h[0]&&r.cum[i]<=h[1]);el('path',{d:pathOf([ptAt(h[0]),...pts,ptAt(h[1])]),fill:'none',stroke:'#e0334c','stroke-width':4.5,'stroke-opacity':.85,'vector-effect':'non-scaling-stroke'},G.rt)}
+function base(){svg.innerHTML='<defs><filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="1.6" flood-color="#000" flood-opacity=".22"/></filter></defs>';G.st=el('g',{},svg);G.rd=el('g',{},svg);G.reach=el('g',{},svg);G.alt=el('g',{},svg);G.wx=el('g',{},svg);G.rt=el('g',{},svg);G.tr=el('g',{},svg);G.ov=el('g',{},svg);drawRoads();drawReach();drawAlts();drawTrail();drawWxMap();
+  if(states)for(const s of states)el('path',{d:s.r.map(r=>pathOf(r)+'Z').join(''),fill:'var(--land)',stroke:'var(--border)','stroke-width':1,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},G.st);
+  const line=(d,st,w,x)=>el('path',Object.assign({d,fill:'none',stroke:st,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},x||{}),G.rt);
+  for(const k in DATA){if(k===S.route)continue;line(pathOf(viaRoute(TRIP,k,S.via[k]).line),'var(--other)',2,{'stroke-dasharray':'0.5 5'})}
+  const r=R(),d=pathOf(r.line);
+  // steep or windy stretches glow red under the route
+  for(const h of r.hz)if(h[2]==2||h[3]==2){const pts=r.line.filter((p,i)=>r.cum[i]>h[0]&&r.cum[i]<h[1]);line(pathOf([ptAt(h[0]),...pts,ptAt(h[1])]),'var(--haz)',13,{'stroke-opacity':.32})}
+  line(d,'var(--route-case)',8.5);line(d,'var(--route)',5);
 }
 
 // ---------- road network, reach, alternates ----------
@@ -113,41 +119,51 @@ function drawReach(){const g=G.reach;if(!g)return;g.innerHTML='';if(!S.show.reac
   const ds=Array.from({length:N},()=>[]);for(let j=0;j<segs.length;j+=2){const a=segs[j],b=segs[j+1],t=Math.max(dist[a],dist[b]);if(!(t<=B[N-1]))continue;let k=0;while(B[k]<t)k++;const pa=P([xs[a],ys[a]]),pb=P([xs[b],ys[b]]);ds[k].push(`M${pa[0].toFixed(3)},${pa[1].toFixed(3)}L${pb[0].toFixed(3)},${pb[1].toFixed(3)}`)}
   for(let k=N-1;k>=0;k--)if(ds[k].length){const d=ds[k].join('');el('path',{d,stroke:bc(k,N),'stroke-width':10,'stroke-opacity':.22,'stroke-linecap':'round',fill:'none','vector-effect':'non-scaling-stroke'},g);el('path',{d,stroke:bc(k,N),'stroke-width':2,fill:'none','vector-effect':'non-scaling-stroke'},g)}}
 function drawRoads(){const g=G.rd;if(!g)return;g.innerHTML='';if(!S.show.roads||!GN)return;const{xs,ys,segs}=GN;let d='';for(let j=0;j<segs.length;j+=2){const a=P([xs[segs[j]],ys[segs[j]]]),b=P([xs[segs[j+1]],ys[segs[j+1]]]);d+=`M${a[0].toFixed(3)},${a[1].toFixed(3)}L${b[0].toFixed(3)},${b[1].toFixed(3)}`}el('path',{d,fill:'none',stroke:'var(--mute)','stroke-opacity':.55,'stroke-width':1.2,'vector-effect':'non-scaling-stroke'},g)}
-const altsHere=()=>ALTS.map((a,i)=>({...a,i})).filter(a=>a.r===S.route);
+// alternates of this main route, with turn-off/rejoin in the miles of the route being driven
+const effM=mm=>{let d=0;for(const j of R().alts){const b=ALTS[j];if(b.m1<=mm+.01)d+=b.mi-(b.m1-b.m0)}return mm+d};
+const clash=(a,b)=>a.m0<b.m1-.5&&b.m0<a.m1-.5;
+const altsHere=()=>{const on=R().alts;return ALTS.map((a,i)=>{const t=on.includes(i),e0=effM(a.m0);return{...a,i,on:t,e0,e1:t?e0+a.mi:effM(a.m1),vs:on.filter(j=>j!==i&&clash(ALTS[j],a))}}).filter(a=>a.r===S.route)};
+const altDt=a=>(a.mi/(a.sf||1)-a.main)/S.speed*60;
+const mainSeg=a=>{const b=DATA[a.r],pts=[];for(let k=0;k<b.line.length;k++)if(b.cum[k]>=a.m0-1&&b.cum[k]<=a.m1+1)pts.push(b.line[k]);return pts};
 const altTag=a=>a.n.split(' ')[0];
-function drawAlts(){const g=G.alt;if(!g)return;g.innerHTML='';if(!S.show.alts)return;for(const a of altsHere()){const on=a.i===S.alt;
-  if(on)el('path',{d:pathOf(a.line),fill:'none',stroke:'#fff','stroke-width':8,'stroke-opacity':.8,'vector-effect':'non-scaling-stroke'},g);
-  el('path',{d:pathOf(a.line),fill:'none',stroke:'#b45309','stroke-width':on?5:3.2,'stroke-dasharray':on?'':'7 5','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},g)}}
+function drawAlts(){const g=G.alt;if(!g)return;g.innerHTML='';if(!S.show.alts)return;
+  for(const a of altsHere()){const pts=a.on?mainSeg(a):a.line,hi=a.i===S.alt;
+    if(hi)el('path',{d:pathOf(pts),fill:'none',stroke:'var(--alt-halo)','stroke-width':9,'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},g);
+    el('path',{d:pathOf(pts),fill:'none',stroke:a.on?'var(--skip)':'var(--alt)','stroke-width':hi?4:2.6,'stroke-dasharray':'1 6','stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke',class:'altline'},g)}}
 const hwyLbl=r=>r[1]==='I'?'I‑'+r[0]:'US '+r[0];
-let REC=null;
+let REC=null,PN={k:null,s:null};
+const poiNear=i=>{if(PN.k!==RC.k){PN={k:RC.k,s:new Set(POI.map((q,j)=>{const[x,y]=P([q[2],q[1]]),mi=snap(x,y),pp=ptAt(mi);return hv(q[2],q[1],pp[0],pp[1])<45?j:-1}).filter(j=>j>=0))}}return PN.s.has(i)};
 function drawOverlay(){if(!G.ov||!vb)return;const W=svg.clientWidth||600,u=vb.w/W,o=G.ov;o.innerHTML='';const r=R(),m=S.mile[S.route];
   const recT=new Set((REC?REC.out:[]).map(x=>x.t[0]));const best=REC&&REC.out[0]?REC.out[0].t[0]:null;
   const zoom=1/u; // px per unit
-  // reach ring
-  if(REC&&REC.reach){const p=P(ptAt(Math.min(total(),m+REC.reach)));el('circle',{cx:p[0],cy:p[1],r:9*u,fill:'none',stroke:'var(--ink)','stroke-width':2*u,'stroke-dasharray':`${3*u} ${3*u}`},o)}
-  for(const s of r.spots){const p=P([s[3],s[2]]);el('path',{d:`M${p[0]-6*u},${p[1]+5*u}L${p[0]},${p[1]-6*u}L${p[0]+6*u},${p[1]+5*u}Z`,fill:s[5]==='w'?'#f29a3f':'#e0334c',stroke:'#fff','stroke-width':1.2*u},o);
-}
+  // miles already driven fade out
+  if(m>0.5){const pts=r.line.filter((p,i)=>r.cum[i]<m);el('path',{d:pathOf([...pts,ptAt(m)]),fill:'none',stroke:'var(--done)','stroke-width':5,'stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'},o)}
+  for(const s of r.spots){const p=P([s[3],s[2]]),c=s[5]==='w'?'var(--orange)':'var(--ink2s)';el('path',{d:`M${p[0]-5.5*u},${p[1]+4.5*u}L${p[0]},${p[1]-5.5*u}L${p[0]+5.5*u},${p[1]+4.5*u}Z`,fill:c,stroke:'var(--land)','stroke-width':1.5*u,'stroke-linejoin':'round'},o)}
   const boxes=[],fits=(x,y,w,h)=>{for(const b of boxes)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])return false;return true};
-  const lab=(t,p,fs,wt,col,force)=>{const w=t[0].length*fs*.56*u,h=fs*1.1*u;for(const dy of[(fs+8)*u,-(fs*.4+9)*u]){const x=p[0]-w/2,y=p[1]+dy-h*.8;if(force&&dy<0||fits(x,y,w,h)){boxes.push([x,y,w,h]);const tx=el('text',{x:p[0],y:p[1]+dy,'text-anchor':'middle','font-size':fs*u,'font-weight':wt,fill:col,stroke:'var(--bg)','stroke-width':3.5*u,'paint-order':'stroke','stroke-linejoin':'round'},o);tx.textContent=t[0];return}}};
+  const lab=(t,p,fs,wt,col,force)=>{const w=t[0].length*fs*.56*u,h=fs*1.1*u;for(const dy of[(fs+8)*u,-(fs*.4+9)*u]){const x=p[0]-w/2,y=p[1]+dy-h*.8;if(force&&dy<0||fits(x,y,w,h)){boxes.push([x,y,w,h]);const tx=el('text',{x:p[0],y:p[1]+dy,'text-anchor':'middle','font-size':fs*u,'font-weight':wt,fill:col,stroke:'var(--halo)','stroke-width':3*u,'paint-order':'stroke','stroke-linejoin':'round'},o);tx.textContent=t[0];return}}};
   const vp=P(ptAt(m));boxes.push([vp[0]-16*u,vp[1]-16*u,32*u,32*u]);
   for(const t of r.towns){const p=P([t[4],t[3]]),rec=recT.has(t[0]),isB=t[0]===best;
-    el('circle',{cx:p[0],cy:p[1],r:(isB?8:rec?6:t[5]==3?4:3)*u,fill:isB||rec?'#0d6b45':'var(--panel)',stroke:isB||rec?'#fff':'var(--ink)','stroke-width':(rec?2:1.2)*u},o)}
+    if(isB)continue;el('circle',{cx:p[0],cy:p[1],r:(rec?5.5:t[5]==3?3.6:2.8)*u,fill:rec?'var(--stop)':'var(--land)',stroke:rec?'var(--land)':'var(--town)','stroke-width':(rec?2:1.4)*u},o)}
+  // tonight's best stop: a pin
+  {const bt=best&&r.towns.find(t=>t[0]===best);if(bt){const p=P([bt[4],bt[3]]),g=el('g',{transform:`translate(${p[0]},${p[1]}) scale(${u})`},o);
+    el('ellipse',{cx:0,cy:1,rx:5,ry:2,fill:'rgba(0,0,0,.18)'},g);el('path',{d:'M0,0 C-3,-7 -11,-12 -11,-21 A11,11 0 1 1 11,-21 C11,-12 3,-7 0,0Z',fill:'var(--stop)',stroke:'var(--land)','stroke-width':2},g);el('circle',{cx:0,cy:-21,r:4.2,fill:'#fff'},g);boxes.push([p[0]-12*u,p[1]-34*u,24*u,34*u])}}
   const order=r.towns.filter(t=>recT.has(t[0])).sort((a,b)=>(b[0]===best)-(a[0]===best)).concat(r.towns.filter(t=>!recT.has(t[0])&&(t[5]==3||zoom>55&&t[5]==2||zoom>110)).sort((a,b)=>b[5]-a[5]));
-  for(const t of order){const rec=recT.has(t[0]),isB=t[0]===best;lab(t,P([t[4],t[3]]),isB?14:rec?13:12,rec?800:600,rec?'#0d6b45':'var(--ink)',isB)}
-  if(S.show.alts)for(const a of altsHere()){const p=P(a.line[Math.floor(a.line.length/2)]);const tag='Alt '+altTag(a),fs=12,w=tag.length*fs*.6*u,h=fs*1.5*u;boxes.push([p[0]-w/2,p[1]-h/2,w,h]);el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:h/2,fill:'#b45309'},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:'#fff'},o);tx.textContent=tag}
-  if(S.show.reach&&REACH){REACH.B.forEach((b,k)=>{const mm=m+b*S.speed/60;if(mm>=total())return;const p=P(ptAt(mm)),tag=(k+1)+'h',fs=11,w=(tag.length*fs*.62+8)*u,h=fs*1.5*u;el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:h/2,fill:bc(k,REACH.B.length),stroke:'#fff','stroke-width':1.2*u},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:'#fff'},o);tx.textContent=tag;boxes.push([p[0]-w/2,p[1]-h/2,w,h])})}
-  if(NPCAT&&NP.list.length){const c=NPX[NPCAT];NP.list.forEach((x,i)=>{const p=P([x.lon,x.lat]),g=el('g',{transform:`translate(${p[0]},${p[1]}) scale(${u})`,'data-act':'npone','data-arg':i,style:'cursor:pointer'},o);el('circle',{r:12,fill:x.chain?'var(--card)':c[3],stroke:x.chain?c[3]:'#fff','stroke-width':2.5},g);const tx=el('text',{y:5,'text-anchor':'middle','font-size':13},g);tx.textContent=c[2];if(!x.chain&&zoom>90)lab([x.name],p,11,700,'var(--ink)',false)})}
-  if(S.show.poi)POI.forEach((q,i)=>{const p=P([q[2],q[1]]),dm=REACH&&GN?REACH.dist[GN.poi[i]]:Infinity,B=REACH?REACH.B:[],k=B.findIndex(b=>b>=dm),col=k<0?'var(--ink)':bc(k,B.length);
-    el('path',{d:`M${p[0]},${p[1]-7*u}L${p[0]+6*u},${p[1]}L${p[0]},${p[1]+7*u}L${p[0]-6*u},${p[1]}Z`,fill:col,stroke:'#fff','stroke-width':1.3*u},o);if(k>=0||zoom>80)lab([q[0]],p,11,600,k<0?'var(--mute)':col,false)});
+  for(const t of order){const rec=recT.has(t[0]),isB=t[0]===best;lab(t,P([t[4],t[3]]),isB?14:rec?13:t[5]==3?12:11,isB?700:rec?650:t[5]==3?600:500,isB?'var(--stop-ink)':t[5]==3||rec?'var(--ink)':'var(--ink2s)',isB)}
+  if(S.show.alts)for(const a of altsHere()){const ln=a.on?mainSeg(a):a.line,p=P(ln[Math.floor(ln.length/2)]);const tag=a.on?'Main road':altTag(a),fs=11,w=(tag.length*fs*.58+14)*u,h=fs*1.9*u,g=el('g',{'data-act':'alt','data-arg':a.i,style:'cursor:pointer'},o);boxes.push([p[0]-w/2,p[1]-h/2,w,h]);el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:h/2,fill:'var(--card)',stroke:a.on?'var(--other)':'var(--alt)','stroke-width':1.2*u,filter:'url(#sh)'},g);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':650,fill:a.on?'var(--ink2s)':'var(--alt)'},g);tx.textContent=tag}
+  if(S.show.reach&&REACH){REACH.B.forEach((b,k)=>{const mm=reachMi(m,b*S.speed/60);if(mm>=total())return;const p=P(ptAt(mm)),tag=(k+1)+'h',fs=11,w=(tag.length*fs*.62+8)*u,h=fs*1.5*u;el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:h/2,fill:bc(k,REACH.B.length),stroke:'#fff','stroke-width':1.2*u},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:'#fff'},o);tx.textContent=tag;boxes.push([p[0]-w/2,p[1]-h/2,w,h])})}
+  if(NPCAT&&NP.list.length){const c=NPX[NPCAT];NP.list.forEach((x,i)=>{const p=P([x.lon,x.lat]),g=el('g',{transform:`translate(${p[0]},${p[1]}) scale(${u})`,'data-act':'npone','data-arg':i,style:'cursor:pointer'},o);el('circle',{r:13,fill:x.chain?'var(--card)':c[3],stroke:x.chain?c[3]:'#fff','stroke-width':2,filter:'url(#sh)'},g);const tx=el('text',{y:4.5,'text-anchor':'middle','font-size':13},g);tx.textContent=c[2];if(!x.chain&&zoom>90)lab([x.name],p,11,700,'var(--ink)',false)})}
+  if(S.show.poi&&zoom>30)POI.forEach((q,i)=>{if(!poiNear(i))return;const p=P([q[2],q[1]]),dm=REACH&&GN?REACH.dist[GN.poi[i]]:Infinity,B=REACH?REACH.B:[],k=B.findIndex(b=>b>=dm),col=k<0?'var(--poi)':bc(k,B.length);
+    el('circle',{cx:p[0],cy:p[1],r:4.5*u,fill:col,stroke:'var(--land)','stroke-width':1.6*u},o);if(k>=0||zoom>80)lab([q[0]],p,11,500,'var(--ink2s)',false)});
   if(S.show.roads&&LBL&&zoom>(W<600?75:45)){const x0=vb.x,x1=vb.x+vb.w,y0=vb.y,y1=vb.y+vb.h;const seen=new Set();for(const r of LBL){const t=hwyLbl(r);const p=P([r[2],r[3]]);if(p[0]<x0||p[0]>x1||p[1]<y0||p[1]>y1)continue;const fs=10,w=(t.length*fs*.6+8)*u,h=fs*1.5*u,pd=(W<600?26:14)*u;if(!fits(p[0]-w/2-pd,p[1]-h/2-pd,w+2*pd,h+2*pd))continue;boxes.push([p[0]-w/2,p[1]-h/2,w,h]);el('rect',{x:p[0]-w/2,y:p[1]-h/2,width:w,height:h,rx:3*u,fill:r[1]==='I'?'#1b4f9c':'var(--panel)',stroke:r[1]==='I'?'#fff':'var(--ink)','stroke-width':1*u},o);const tx=el('text',{x:p[0],y:p[1]+fs*.36*u,'text-anchor':'middle','font-size':fs*u,'font-weight':800,fill:r[1]==='I'?'#fff':'var(--ink)'},o);tx.textContent=t}}
-  if(zoom>70)for(const s of r.spots)lab([s[0]+(s[4]?` ${num(s[4])} ft`:'')],P([s[3],s[2]]),11,600,'#e0334c',false);
-  if(S.drv&&S.posAt){const em=estMile();if(em-m>3){const e=P(ptAt(em)),ge=el('g',{transform:`translate(${e[0]},${e[1]}) scale(${u})`,opacity:.75},o);el('circle',{r:13,fill:'none',stroke:'#0d2b59','stroke-width':2.5,'stroke-dasharray':'4 3'},ge);el('circle',{r:4,fill:'#0d2b59'},ge);lab(['est. now'],e,11,700,'var(--ink)',false)}}
-  if(S.gps&&Date.now()-S.gps.t<6*H){const g=P([S.gps.lon,S.gps.lat]),fresh=Date.now()-S.gps.t<15*60e3,gg=el('g',{transform:`translate(${g[0]},${g[1]}) scale(${u})`},o);el('circle',{r:16,fill:'#2f6cc4','fill-opacity':fresh?.18:.08},gg);el('circle',{r:6.5,fill:fresh?'#2f6cc4':'#8aa3c7',stroke:'#fff','stroke-width':2.5},gg)}
+  if(zoom>70)for(const s of r.spots)lab([s[0]+(s[4]?` · ${num(s[4])} ft`:'')],P([s[3],s[2]]),10.5,500,'var(--ink2s)',false);
+  if(S.drv&&S.posAt){const em=estMile();if(em-m>3){const e=P(ptAt(em)),ge=el('g',{transform:`translate(${e[0]},${e[1]}) scale(${u})`,opacity:.75},o);el('circle',{r:12,fill:'var(--route)','fill-opacity':.12,stroke:'var(--route)','stroke-width':1.5,'stroke-dasharray':'3 3'},ge);el('circle',{r:3.5,fill:'var(--route)'},ge);lab(['est. now'],e,11,700,'var(--ink)',false)}}
+  if(S.gps&&Date.now()-S.gps.t<6*H){const g=P([S.gps.lon,S.gps.lat]),fresh=Date.now()-S.gps.t<15*60e3,gg=el('g',{transform:`translate(${g[0]},${g[1]}) scale(${u})`},o);el('circle',{r:16,fill:'var(--blue)','fill-opacity':fresh?.16:.07},gg);el('circle',{r:6.5,fill:fresh?'var(--blue)':'var(--ink3)',stroke:'#fff','stroke-width':2.5,filter:'url(#sh)'},gg)}
   // van
   const v=P(ptAt(m)),g=el('g',{id:'van',transform:`translate(${v[0]},${v[1]}) scale(${u})`,style:'cursor:grab'},o);
-  el('circle',{r:22,fill:'transparent'},g);el('circle',{r:15,fill:'#ffd34d',stroke:'#0d2b59','stroke-width':2.5},g);
-  el('path',{d:'M-9,4 L-9,-4 Q-9,-6 -7,-6 L4,-6 Q6,-6 7,-4 L9,0 L9,4 Z',fill:'#0d2b59'},g);el('circle',{cx:-5,cy:5,r:2.3,fill:'#0d2b59',stroke:'#ffd34d','stroke-width':1},g);el('circle',{cx:5,cy:5,r:2.3,fill:'#0d2b59',stroke:'#ffd34d','stroke-width':1},g);
-  el('path',{d:'M2,-4.5 L6,-4.5 L7.5,-1 L2,-1 Z',fill:'#ffd34d'},g);
+  el('circle',{r:24,fill:'transparent'},g);el('circle',{r:17,fill:'#fff',filter:'url(#sh)'},g);el('circle',{r:14,fill:'var(--route)'},g);
+  // simple van, side view
+  el('path',{d:'M-8.5,3.5V-3.2Q-8.5,-5.5 -6.2,-5.5H3.2Q4.6,-5.5 5.4,-4.3L8.2,-0.6Q8.7,0 8.7,0.8V3.5Z',fill:'#fff'},g);el('path',{d:'M3.6,-4.1H4.9L6.9,-1.3H3.6Z',fill:'var(--route)'},g);
+  el('circle',{cx:-4.6,cy:3.9,r:2.2,fill:'var(--route)',stroke:'#fff','stroke-width':1.3},g);el('circle',{cx:4.6,cy:3.9,r:2.2,fill:'var(--route)',stroke:'#fff','stroke-width':1.3},g);
 }
 function toMap(cx,cy){const b=svg.getBoundingClientRect();return[vb.x+(cx-b.left)/b.width*vb.w,vb.y+(cy-b.top)/b.height*vb.h]}
 function snap(x,y){const r=R();let best=[1e18,0];for(let i=1;i<r.line.length;i++){const[ax,ay]=P(r.line[i-1]),[bx,by]=P(r.line[i]),dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1e-12,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/l2)),qx=ax+dx*t-x,qy=ay+dy*t-y,d=qx*qx+qy*qy;if(d<best[0])best=[d,r.cum[i-1]+(r.cum[i]-r.cum[i-1])*t]}return best[1]}
@@ -234,7 +250,7 @@ function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',p
 function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
   const n=placesList().length;if(isDriver())$('where').dataset.act='setloc';else $('where').removeAttribute('data-act');$('mbottom').innerHTML=`${isDriver()?'<button class="pill fill" data-act="gpsNow">Update location</button>':''}${S.show.poi&&n&&!NPCAT?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
   $('npbar').innerHTML=NPC.map(c=>`<button class="chip${NPCAT===c[0]?' cur':''}" data-act="npcat" data-arg="${c[0]}">${c[2]} ${c[1]}</button>`).join('');
-  if(NPCAT)$('mbottom').insertAdjacentHTML('afterbegin',`<button class="pill${NP.list.length?' fill':''}" data-act="nplist">${NP.loading&&!NP.list.length?`Finding ${NPX[NPCAT][1].toLowerCase()}…${NP.of>1?` ${NP.done} of ${NP.of}`:''}`:NP.err?'Couldn\'t search · Retry':`${npTitle()} · ${NP.list.length} ahead${NP.loading?'…':''}`}</button>`);
+  if(NPCAT)$('mbottom').insertAdjacentHTML('afterbegin',`<button class="pill np" data-act="nplist">${NP.loading&&!NP.list.length?`Finding ${NPX[NPCAT][1].toLowerCase()}…${NP.of>1?` ${NP.done} of ${NP.of}`:''}`:NP.err?'Couldn\'t search · Retry':`${npTitle()} · ${NP.list.length} ahead${NP.loading?'…':''}`}</button>`);
   $('zvan').classList.toggle('on',FOLLOW)}
 function stopRows(){return REC.out.map((o,i)=>{const t=o.t;return row({title:`${esc(t[0])}, ${t[1]} <span class="tag ${i?'':'green'}">${esc(o.k)}</span>`,sub:`${num(o.mi)} mi · ${fDur(o.tot)} · ~${fT(o.arr,t[6])} if leaving now`,extra:`<span class="fc" data-fc="${t[3]},${t[4]},${o.arr}">${fcText(t[3],t[4],o.arr)}</span>`,act:'stop',arg:i})}).join('')}
 function hazRows(m,toMi){const hzs=R().hz.filter(h=>h[0]<toMi&&h[1]>m),hi=hzs.filter(h=>h[2]==2||h[3]==2||h[4]==2),lo=hzs.length-hi.length;
@@ -261,8 +277,8 @@ function renderPlan(){const m=S.mile[S.route],best=REC.out[0],end=total();let bo
     ${S.dayH?`<div class="sec">Day by day</div><div class="group">${P0.days.map((d,i)=>row({icon:icn('day','var(--blue)'),title:`${dayLabel(d.off)}${d.off>1?'':' · '+dayDate(d.off)}`,sub:`${esc(d.to[0])}, ${d.to[1]} · ${num(d.mi)} mi · ${fDur(d.tot)}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${d.off}">${fdText(d.to[3],d.to[4],d.off)}</span>`,act:'day',arg:i})).join('')}</div><p class="foot">Today uses the hours left today; every day after uses ${S.dayH} hours.</p>`:''}
     ${spendRows()}${altRows()}`}
   $('v-plan').innerHTML=`<header class="lt"><h1>Plan</h1></header><div style="margin:6px 0 4px">${segc('planseg',[['today','Today'],['tomorrow','Tomorrow'],['trip','Whole trip']],PLANSEG)}</div>${body}`}
-function altRows(){const m=S.mile[S.route],as=altsHere().filter(a=>a.m1>m+2).sort((a,b)=>a.m0-b.m0);if(!as.length)return'';
-  return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;return row({icon:icn('route','#b45309'),title:esc(a.n),sub:`${a.m0>m?`Turn-off in ${num(a.m0-m)} mi`:'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
+function altRows(){const m=S.mile[S.route],as=altsHere().filter(a=>a.e1>m+2).sort((a,b)=>a.e0-b.e0);if(!as.length)return'';
+  return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=altDt(a);return row({icon:icn('route',a.on?'var(--accent)':'var(--alt)'),title:`${esc(a.n)}${a.on?' <span class="tag blue">Taking</span>':''}`,sub:`${a.e0>m?`Turn-off in ${num(a.e0-m)} mi`:a.on&&a.e1>m?'On it now':'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
 function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhead(),best=REC.out[0],P0=tripPlan(S.dayH||8);
   const al=ALERTS.ok===undefined?row({title:'Checking…',chev:false}):!ALERTS.ok?row({title:'Couldn\'t reach the National Weather Service',sub:navigator.onLine?'Will retry automatically.':'No connection right now.',chev:false}):A.length?A.map(a=>{const f=townNear(a.m0),t=townNear(a.m1);return row({icon:`<span class="dot" style="background:var(${sevA(a)?'--red':'--orange'});margin:0 10px"></span>`,title:esc(a.ev),sub:`${f===t?`Near ${esc(f[0])}`:`${esc(f[0])} → ${esc(t[0])}`} · ${a.m0-m<5?'here now':`in ${num(a.m0-m)} mi`}${a.ends?` · until ${fD(Date.parse(a.ends),tz).slice(0,3)} ${fT(Date.parse(a.ends),tz)}`:''}`,act:'alert',arg:a.id})}).join(''):row({icon:icn('cloud','var(--green)'),title:'No active alerts',sub:`Along the route to ${esc(townNear(Math.min(total(),m+AHEAD))[0])}`,chev:false});
   const sts=[...new Set(R().towns.filter(t=>t[2]>=m-5).map(t=>t[1]))].filter(x=>S511[x]);
@@ -280,7 +296,7 @@ function renderMore(){if(document.activeElement&&document.activeElement.closest(
   <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row chev" data-act="sharefam"><span class="rt blue">Share with family…</span></button></div>
   <p class="foot">Family can see statuses, notes, photos, milestones and cheers, never your messages to each other. The driver decides how precise the location is.</p>
   ${isDriver()?'':`<div class="sec">Van position</div><div class="group"><button class="row chev" data-act="setloc"><span class="rt"><b>Correct the van's position</b><small>Only if her phone hasn't checked in. Asks before changing anything.</small></span></button></div>`}
-  <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r])=>`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`).join('')}</div>
+  <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r0])=>{const r=viaRoute(TRIP,k,S.via[k]);return`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)}${r.alts.length?` · via ${esc(r.viaNames.join(' + '))}`:''} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`}).join('')}</div><p class="foot">To take an alternate road, tap it on the map or under Plan › Whole trip.</p>
   <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
   <div class="sec">Nearby places</div><div class="group">
     <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>How far off the route</b></span>${segc('npdetour',[['1','1 mi'],['3','3 mi'],['5','5 mi'],['10','10 mi']],S.np.detour)}</div>
@@ -313,15 +329,18 @@ function sheetHaz(){const m=S.mile[S.route],best=REC.out[0],to=best?best.t[2]:m+
 function sheetAlert(id){const a=alertsAhead().find(x=>x.id===id);if(!a)return;const tz=townBefore(S.mile[S.route])[6],f=townNear(a.m0),t=townNear(a.m1);
   openSheet(a.ev,`<div class="group">${row({title:'Where',val:f===t?esc(f[0]):`${esc(f[0])} → ${esc(t[0])}`,chev:false})}${row({title:'Starts',val:a.m0-S.mile[S.route]<5?'Here now':`in ${num(a.m0-S.mile[S.route])} mi`,chev:false})}${a.ends?row({title:'Until',val:`${fD(Date.parse(a.ends),tz)}, ${fT(Date.parse(a.ends),tz)}`,chev:false}):''}${row({title:'Severity',val:esc(a.sev||'—'),chev:false})}</div>
   ${a.hl?`<p><b>${esc(a.hl)}</b></p>`:''}<p class="pre">${esc(String(a.desc||'').slice(0,1600))}</p>${a.ins?`<p class="pre"><b>What to do</b>\n${esc(String(a.ins).slice(0,700))}</p>`:''}`)}
-function sheetAlt(i){const a=ALTS[+i];if(!a)return;const m=S.mile[S.route],dt=a.mi/(S.speed*a.sf)*60-a.main/S.speed*60;const lv=(x,l)=>a.risk[x]?`<span class="tag ${a.risk[x]==2?'red':'orange'}">${a.risk[x]==2?'High':'Some'} ${l}</span> `:'';
-  openSheet(a.n,`<p>${lv(0,'grade')}${lv(1,'wind')}${lv(2,'snow')}</p><div class="group">${row({title:'Splits off',val:esc(townNear(a.m0)[0]),chev:false})}${row({title:'Rejoins',val:esc(townNear(a.m1)[0]),chev:false})}${row({title:'Turn-off',val:a.m0>m?`in ${num(a.m0-m)} mi`:'passed',chev:false})}${row({title:'Distance',val:`${num(a.mi)} mi vs ${num(a.main)}`,chev:false})}${row({title:'Time',val:Math.abs(dt)<20?'About the same':`${dt<0?'Saves':'Adds'} ${fDur(Math.abs(dt))}`,chev:false})}</div>
-  <p>${esc(a.note)}</p><div class="btns"><button class="btn fill" data-act="altmap" data-arg="${i}">${S.alt===+i?'Hide on map':'Show on map'}</button></div>`)}
+function sheetAlt(i){const a=altsHere().find(x=>x.i===+i);if(!a)return;const m=S.mile[S.route],dt=altDt(a),lv=(x,l)=>a.risk[x]?`<span class="tag ${a.risk[x]==2?'red':'orange'}">${a.risk[x]==2?'High':'Some'} ${l}</span> `:'';
+  const before=m<a.e0-1,cur=S.via[S.route]||[],others=a.vs.map(j=>ALTS[j].n);
+  const act=a.on?(before?`<button class="btn" data-act="via" data-arg="${a.i}">Back to the main road</button>`:''):before?`<button class="btn fill" data-act="via" data-arg="${a.i}">Take this route</button>`:'';
+  const why=before?(a.vs.length&&!a.on?`<p class="foot">Replaces ${esc(others.join(', '))}.</p>`:''):`<p class="foot">${a.on&&a.e1>m?'She\'s on this route now.':'The turn-off is behind the van, so this can\'t be changed now.'}</p>`;
+  openSheet(a.n,`${a.on?'<p><span class="tag blue">Taking this route</span></p>':''}<p>${lv(0,'grade')}${lv(1,'wind')}${lv(2,'snow')}</p><div class="group">${row({title:'Splits off',val:esc(townNear(a.e0)[0]),chev:false})}${row({title:'Rejoins',val:esc(townNear(a.e1)[0]),chev:false})}${row({title:'Turn-off',val:a.e0>m?`in ${num(a.e0-m)} mi`:'passed',chev:false})}${row({title:'Distance',val:`${num(a.mi)} mi vs ${num(a.main)}`,chev:false})}${row({title:'Time',val:Math.abs(dt)<20?'About the same':`${dt<0?'Saves':'Adds'} ${fDur(Math.abs(dt))}`,chev:false})}</div>
+  <p>${esc(a.note)}</p><div class="btns">${act}<button class="btn${act?'':' fill'}" data-act="altmap" data-arg="${i}">${S.alt===+i?'Hide on map':'Show on map'}</button></div>${why}`)}
 function sheetDay(i){i=+i;const d=tripPlan(S.dayH||8).days[i];if(!d)return;const o=d.off;const q=encodeURIComponent(`${d.to[0]}, ${d.to[1]}`);
   openSheet(`${dayLabel(o)}${o>1?'':' · '+dayDate(o)}`,`<div class="group">${row({title:'From',val:esc(d.from[0]),chev:false})}${row({title:'To',val:`${esc(d.to[0])}, ${d.to[1]}`,chev:false})}${row({title:'Distance',val:`${num(d.mi)} mi`,chev:false})}${row({title:'Driving',val:fDur(d.tot),chev:false})}${row({title:'Forecast',extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${o}">${fdText(d.to[3],d.to[4],o)||(o>6?'Too far out to forecast':'Loading…')}</span>`,chev:false})}</div>
   ${d.hz.length?`<p>Crosses ${d.hz.map(s=>esc(s[0])+(s[4]?` (${num(s[4])} ft)`:'')).join(', ')}.</p>`:''}
   <div class="group" style="margin-top:12px">${row({icon:icn('bed','var(--blue)'),title:`Hotels in ${esc(d.to[0])}`,href:`https://www.google.com/maps/search/hotels+near+${q}`})}${row({icon:icn('pin','var(--green)'),title:'RV parks nearby',href:`https://www.google.com/maps/search/rv+parks+near+${q}`})}</div>`)}
 function sheetPlaces(){const L=placesList(),B=REACH?REACH.B:[];openSheet('Places within reach',L.length?`<p>Drive times from the van, within the ${fH(hrsLeft())} left today.</p><div class="group">${L.map(x=>{const k=B.findIndex(b=>b>=x.dm);return row({icon:`<span class="icn" style="background:${k<0?'#8e8e93':bc(k,B.length)}">${k<0?'+':k+1}h</span>`,title:esc(x.q[0]),sub:`${esc(x.q[3])} · ${fDur(x.dm)} away`,href:`https://www.google.com/maps/dir/?api=1&destination=${x.q[1]},${x.q[2]}`})}).join('')}</div>`:'<p>Nothing on the list is within today\'s hours. Add hours or move the van.</p>')}
-function sheetLayers(){openSheet('Map layers',`<div class="group">${layerRows()}</div><div class="legend"><span><i style="background:#1b4f9c"></i>Route</span><span><i style="background:#e0334c"></i>Steep or windy</span><span><i style="background:#b45309"></i>Alternate</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span><span><i style="background:#f29a3f;opacity:.6"></i>Weather alert</span></div>${placesList().length?`<div class="group">${row({icon:icn('star','var(--purple)'),title:'Places within reach',val:String(placesList().length),act:'places'})}</div>`:''}`,sheetLayers)}
+function sheetLayers(){openSheet('Map layers',`<div class="group">${layerRows()}</div><div class="legend"><span><i style="background:var(--route)"></i>Route ahead</span><span><i style="background:var(--done)"></i>Driven</span><span><i class="glow"></i>Steep or windy</span><span><i class="dots" style="color:var(--alt)"></i>Alternate road</span><span><i class="pin"></i>Tonight's stop</span><span><i style="background:var(--orange);opacity:.35;height:8px"></i>Weather alert</span><span><i style="background:linear-gradient(90deg,#5b21b6,#d946ef)"></i>Reach by hour</span></div>${placesList().length?`<div class="group">${row({icon:icn('star','var(--purple)'),title:'Places within reach',val:String(placesList().length),act:'places'})}</div>`:''}`,sheetLayers)}
 function sheetSetLoc(){const I=posInfo(),ts=R().towns,ix=ts.indexOf(townNear(I.m));
   const drv=isDriver();openSheet(drv?'Where is the van?':'Correct the van\'s position',`<p style="margin-top:0">${esc(I.place)} · ${esc(I.sub)}</p>
   ${drv?`<button class="btn fill big" data-act="gpsNow" style="width:100%">Use this phone's location</button>`:'<p class="foot" style="margin:0 4px">Only needed if her phone hasn\'t checked in and you know where she is. Every change asks first.</p>'}
@@ -340,6 +359,10 @@ let TREC={out:[]};
 function update(full){REC=recs();{const b=REC.out[0];TREC=recs(b?b.t[2]:S.mile[S.route],S.dayH||8,null,'tomorrow')}if(NPCAT)setTimeout(()=>npLoad(),0);renderHome();renderPlan();renderWeather();renderMore();renderJournal();renderMapBits();updatePub();{const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}wxCards();wxDays();wxAlerts();scheduleReach();keepVan();drawOverlay()}
 function header(){document.title=`${TRIP.title} · Roofoos Travel`;$('homeLbl').textContent=ROLE==='driver'?'Drive':'Home'}
 function renderExtra(){renderMapBits();refreshSheet()}
+function setVia(list){const p=ptAt(S.mile[S.route]);S.via={...S.via,[S.route]:validVia(TRIP,S.route,list)};S.alt=-1;
+  // the van is before the change, so its mile stays; snap only if it somehow isn't
+  {const m=S.mile[S.route],[x,y]=P(p),q=ptAt(m);if(hv(p[0],p[1],q[0],q[1])>1)S.mile[S.route]=snap(x,y)}
+  rkey='';ALERTS=[];alAt=0;NP.key='';base();update(true);save();closeSheet();toast(R().alts.length?`Route: ${R().viaNames.join(' + ')}.`:'Back on the main road.')}
 function setRoute(k){const old=S.route;if(k===old||!DATA[k])return;const t=townNear(S.mile[old]);S.route=k;S.alt=-1;const same=DATA[k].towns.find(x=>x[0]===t[0]);if(same&&!S.mile[k])S.mile[k]=same[2];rkey='';ALERTS=[];alAt=0;base();focusVan();update(true);save()}
 const moved=()=>{S.posAt=Date.now()};
 const estMile=()=>{const m=S.mile[S.route],dt=Date.now()-(S.posAt||0);if(!S.drv||!S.posAt||dt<20*60e3)return m;const cap=REC&&REC.out[0]&&REC.out[0].t[2]>m?REC.out[0].t[2]:total();return Math.min(cap,m+Math.min(10,dt/H)*S.speed)};
@@ -374,6 +397,9 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'plantrip':PLANSEG='trip';showTab('plan');renderPlan();wxDays();break;
     case'stop':sheetStop(v);break;case'haz':sheetHaz();break;case'alert':sheetAlert(v);break;case'alt':sheetAlt(v);break;case'day':sheetDay(v);break;
     case'pick':{const o=REC.out[+v];if(o){S.hrsSet={day:dayOf(Date.now()),v:Math.max(.5,Math.ceil(o.tot/6+.01)/10)};save();update();closeSheet();toast(`Today's stop: ${o.t[0]}.`)}break}
+    case'via':{const a=altsHere().find(x=>x.i===+v);if(!a)break;const cur=S.via[S.route]||[],nx=a.on?cur.filter(j=>j!==a.i):[...cur.filter(j=>!clash(ALTS[j],a)),a.i];
+      const total0=total(),r1=viaRoute(TRIP,S.route,nx),d=r1.cum[r1.cum.length-1]-total0;
+      confirmSheet(a.on?'Back to the main road?':`Take ${a.n}?`,`${a.on?`The trip goes back to the main road between ${esc(townNear(a.e0)[0])} and ${esc(townNear(a.e1)[0])}.`:`The trip follows ${esc(a.n)} from ${esc(townNear(a.e0)[0])} to ${esc(townNear(a.e1)[0])}.`} The trip becomes ${num(Math.abs(d))} mi ${d<0?'shorter':'longer'}. Stops, times, the map and the family page all change.`,a.on?'Use the main road':'Take this route',()=>setVia(nx));break}
     case'altmap':{const i=+v;S.alt=S.alt===i?-1:i;if(S.alt>=0)S.show.alts=true;drawAlts();save();closeSheet();if(S.alt>=0){const al=ALTS[i];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of al.line){const[x,y]=P(q);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}showTab('map');requestAnimationFrame(()=>{const W=svg.clientWidth||400,Hh=svg.clientHeight||600,ar=W/Hh;let w=Math.max((x1-x0)*1.4+.5,((y1-y0)*1.4+.5)*ar);FOLLOW=false;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-w/ar/2,w,h:w/ar};apply();renderMapBits()})}update();break}
     case'role':ROLE=v;LS.set('role',ROLE);header();update();break;
     case'status':{const st=STX[v];S.status={k:v,t:Date.now()};S.drv=v==='road';moved();save();update();addPost({kind:'status',text:v},true);if(v==='fuel')sheetExpense('gas','Gas / food stop','Skip');else if(v==='night')sheetExpense('lodging','Done for the night','Skip');else toast(st[1]);break}
@@ -656,7 +682,7 @@ async function npLoad(force){if(!NPCAT){NPGEN++;NP={key:'',list:[],loading:false
   if(force)for(const ci of cis){const k=`${TRIP_ID}:${S.route}:${cat}:${ci}:${rad}`;delete npMem[k];LS.del('np3:'+k)}
   NP={key,list:NP.list&&NP.cat===cat?NP.list:[],cat,rad,route:S.route,loading:true,err:false,done:0,of:cis.length,fails:0};renderMapBits();
   const st=await npStatic();if(!live())return;
-  if(st&&st.cats&&st.cats[cat]&&rad<=st.corridor){const got=st.cats[cat].map(p=>({id:p[0],lat:p[1],lon:p[2],tg:p[3]}));NPRAW=got.length;NPERR='';
+  if(st&&st.cats&&st.cats[cat]&&rad<=st.corridor&&(st.alts||!R().alts.length)){const got=st.cats[cat].map(p=>({id:p[0],lat:p[1],lon:p[2],tg:p[3]}));NPRAW=got.length;NPERR='';
     NP={...NP,list:npBuild(got,cat,a,b,rad),loading:false,err:false,done:cis.length,fails:0,static:st.made};renderMapBits();drawOverlay();refreshSheet();return}
   const got=[],fails=[],failed=[];let next=0,ok=0,queue=cis.slice();
   const one=async ci=>{try{got.push(...await npChunk(cat,ci,rad));ok++;return true}catch(e){fails.push(e.message);return false}};
@@ -712,7 +738,7 @@ async function pull(){if(!KEY||busy)return;
   try{const r=await api(`state?since=${SY.at||0}`);online=true;if(r.status===204){syncStat();return}const d=await r.json();
     if(!d.json){SY={at:0,base:{}};push();return}
     const local=SY.base==null?{}:diff(SY.base,S),prevSY=SY;SY={at:d.at,base:d.json};const nx=fix(merge(d.json,local));
-    if(!same(nx,S)){if(mode||document.activeElement&&document.activeElement.matches('input')){deferred=true;SY={...prevSY,at:0};return}else{const old=S.route;S=nx;rkey='';if(S.route!==old){base();focusVan()}else{drawAlts()}update(true);refreshSheet()}}
+    if(!same(nx,S)){if(mode||document.activeElement&&document.activeElement.matches('input')){deferred=true;SY={...prevSY,at:0};return}else{const old=S.route,ov=(S.via[S.route]||[]).join();S=nx;rkey='';if(S.route!==old){base();focusVan()}else if((S.via[S.route]||[]).join()!==ov){NP.key='';base()}else{drawAlts()}update(true);refreshSheet()}}
     persist();if(Object.keys(local).length||again){again=false;push()}}catch(e){if(e.message!=='auth')online=false}
   syncStat()}
 let pollT=null;
@@ -730,18 +756,19 @@ function addTrail(rows){const idx=new Map(TRAIL.map((r,i)=>[r[0],i]));let add=0;
 async function pullTrail(){if(!KEY)return;try{const last=TRAIL.length?TRAIL[TRAIL.length-1][0]:0;const rows=await (await api(`trail?since=${Math.max(0,last-6*H)}`)).json();addTrail(rows)}catch(e){}}
 setInterval(()=>{if(KEY&&document.visibilityState==='visible')pullTrail()},60e3);
 function drawTrail(){const g=G.tr;if(!g)return;g.innerHTML='';if(!S.show.trail||TRAIL.length<2)return;
-  el('path',{d:pathOf(TRAIL.map(r=>[r[2],r[1]])),fill:'none',stroke:'#0d2b59','stroke-width':2.5,'stroke-dasharray':'2 4','stroke-linecap':'round','vector-effect':'non-scaling-stroke',opacity:.8},g)}
+  el('path',{d:pathOf(TRAIL.map(r=>[r[2],r[1]])),fill:'none',stroke:'var(--trail)','stroke-width':2,'stroke-dasharray':'0.5 4.5','stroke-linecap':'round','vector-effect':'non-scaling-stroke'},g)}
 
 // ---------- GPS ----------
 let LIVE=LS.get('live',false),watchId=null,lock=null,lastSent=null;
 const gmsg=m=>toast(m);
 async function wake(){try{if('wakeLock' in navigator&&LIVE&&document.visibilityState==='visible'){lock=await navigator.wakeLock.request('screen')}}catch(e){lock=null}}
-function nearestRoute(lon,lat){let best=null;for(const k in DATA){const prev=S.route;S.route=k;const[x,y]=P([lon,lat]),mi=snap(x,y),off=hv(lon,lat,...ptAt(mi));S.route=prev;if(!best||off<best.off)best={k,mi,off}}return best}
+function viaOptions(k){const cur=S.via[k]||[],out=[cur];ALTS.forEach((a,i)=>{if(a.r!==k)return;out.push(cur.includes(i)?cur.filter(j=>j!==i):[...cur.filter(j=>!clash(ALTS[j],a)),i])});return out}
+function nearestRoute(lon,lat){let best=null;const pr=S.route,pv=S.via;for(const k in DATA)for(const v of viaOptions(k)){S.route=k;S.via={...pv,[k]:v};const[x,y]=P([lon,lat]),mi=snap(x,y),off=hv(lon,lat,...ptAt(mi));if(!best||off<best.off-.05)best={k,v,mi,off}}S.route=pr;S.via=pv;return best}
 function onFix(pos,force){const c=pos.coords,t=pos.timestamp||Date.now(),lat=c.latitude,lon=c.longitude,spd=c.speed!=null&&c.speed>=0?c.speed*2.23694:null;
   const cur=(()=>{const[x,y]=P([lon,lat]),mi=snap(x,y);return{k:S.route,mi,off:hv(lon,lat,...ptAt(mi))}})();
-  let use=cur,note='';if(cur.off>20){const nr=nearestRoute(lon,lat);if(nr.k!==S.route&&nr.off<8){use=nr;note=` Switched to ${DATA[nr.k].name}.`}}
-  if(use.k!==S.route){S.route=use.k;S.alt=-1;rkey='';base()}
-  {const prev=S.mile[S.route],nx=Math.max(0,Math.min(total(),use.mi));markDay(prev);S.mile[S.route]=nx;if(use.k===cur.k)milestones(prev,nx)}S.posAt=t;S.gps={t,lat,lon,acc:Math.round(c.accuracy||0),spd:spd==null?null:Math.round(spd),live:LIVE};
+  let use=cur,note='';if(cur.off>5){const nr=nearestRoute(lon,lat);if(nr.off<Math.min(8,cur.off/2)&&(nr.k!==S.route||nr.v.join()!==(S.via[S.route]||[]).join())){use=nr;note=nr.k!==S.route?` Switched to ${DATA[nr.k].name}.`:' Route updated to the road she\'s on.'}}
+  if(use!==cur){S.route=use.k;S.via={...S.via,[use.k]:use.v};S.alt=-1;rkey='';base()}
+  {const prev=S.mile[S.route],nx=Math.max(0,Math.min(total(),use.mi));markDay(prev);S.mile[S.route]=nx;if(use===cur)milestones(prev,nx)}S.posAt=t;S.gps={t,lat,lon,acc:Math.round(c.accuracy||0),spd:spd==null?null:Math.round(spd),live:LIVE};
   if(spd!=null)S.drv=spd>4;
   const moved=lastSent?hv(lon,lat,lastSent.lon,lastSent.lat):1e9;
   if(force||!lastSent||t-lastSent.t>120e3||moved>1){lastSent={t,lat,lon};sendPos({t,lat,lon,acc:c.accuracy,spd,mile:S.mile[S.route],src:'gps'});save()}else persist();
@@ -791,7 +818,7 @@ async function wxAlerts(force){const m=S.mile[S.route],key=S.route;if(alBusy||(!
   alBusy=false;renderWx();drawWxMap()}
 function renderWx(){update()}
 function drawWxMap(){const g=G.wx;if(!g)return;g.innerHTML='';if(!ALERTS.ok)return;const r=R();for(const a of ALERTS){const m0=Math.max(0,a.m0-22),m1=Math.min(total(),a.m1+22),pts=r.line.filter((p,i)=>r.cum[i]>=m0&&r.cum[i]<=m1);
-  const sev=a.sev==='Extreme'||a.sev==='Severe';el('path',{d:pathOf([ptAt(m0),...pts,ptAt(m1)]),fill:'none',stroke:sev?'#e0334c':'#f29a3f','stroke-opacity':.35,'stroke-width':18,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'},g)}}
+  const sev=a.sev==='Extreme'||a.sev==='Severe';el('path',{d:pathOf([ptAt(m0),...pts,ptAt(m1)]),fill:'none',stroke:sev?'var(--red)':'var(--orange)','stroke-opacity':.2,'stroke-width':20,'stroke-linecap':'round','vector-effect':'non-scaling-stroke'},g)}}
 setInterval(()=>{if(document.visibilityState==='visible')wxAlerts()},5*60e3);
 
 // ---------- start ----------

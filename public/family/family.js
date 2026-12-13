@@ -30,7 +30,7 @@ $('lockForm').addEventListener('submit',async e=>{e.preventDefault();KEY=$('lock
 
 // route geometry
 let F=null,pick=null;
-const RT=()=>TRIP.routes[F&&TRIP.routes[F.route]?F.route:TRIP.default];
+const RT=()=>{const k=F&&TRIP.routes[F.route]?F.route:TRIP.default;return viaRoute(TRIP,k,F&&F.via?F.via[k]:[])};
 const total=()=>{const c=RT().cum;return c[c.length-1]};
 function ptAt(m){const r=RT(),c=r.cum;let i=1;while(i<c.length-1&&c[i]<m)i++;const a=r.line[i-1],b=r.line[i],t=c[i]-c[i-1]?Math.max(0,Math.min(1,(m-c[i-1])/(c[i]-c[i-1]))):0;return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
 const townNear=m=>RT().towns.reduce((b,t)=>Math.abs(t[2]-m)<Math.abs(b[2]-m)?t:b);
@@ -45,11 +45,11 @@ function draw(){const svg=document.querySelector('.fmap svg');if(!svg||!F)return
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of r.line){const[x,y]=P(p);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   const W=x1-x0,Hh=y1-y0,ar=4/3;let w=Math.max(W*1.12,Hh*1.2*ar),h=w/ar;const vb=[(x0+x1)/2-w/2,(y0+y1)/2-h/2,w,h];svg.setAttribute('viewBox',vb.join(' '));
   const u=w/(svg.clientWidth||600),path=pts=>'M'+pts.map(p=>P(p).map(v=>v.toFixed(3)).join(',')).join('L');
-  let o='';if(STATES)for(const s of STATES)o+=`<path d="${s.r.map(q=>path(q)+'Z').join('')}" fill="var(--land)" stroke="var(--ink3)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-  o+=`<path d="${path(r.line)}" fill="none" stroke="#fff" stroke-width="7" stroke-opacity=".8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><path d="${path(r.line)}" fill="none" stroke="#1b4f9c" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
-  if(F.trail&&F.trail.length>1)o+=`<path d="${path(F.trail.map(t=>[t[2],t[1]]))}" fill="none" stroke="#0d2b59" stroke-width="2.5" stroke-dasharray="2 4" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
-  const a=r.towns[0],b=r.towns[r.towns.length-1];for(const t of[a,b]){const p=P([t[4],t[3]]);o+=`<circle cx="${p[0]}" cy="${p[1]}" r="${6*u}" fill="var(--card)" stroke="var(--ink)" stroke-width="${2*u}"/><text x="${p[0]}" y="${p[1]+20*u}" text-anchor="middle" font-size="${13*u}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="${3*u}" paint-order="stroke">${esc(t[0])}</text>`}
-  const W0=where();if(W0){const p=P(W0.ll);o+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="24" fill="#ffd34d" fill-opacity=".25"/><circle r="15" fill="#ffd34d" stroke="#0d2b59" stroke-width="2.5"/><path d="M-9,4 L-9,-4 Q-9,-6 -7,-6 L4,-6 Q6,-6 7,-4 L9,0 L9,4 Z" fill="#0d2b59"/><circle cx="-5" cy="5" r="2.3" fill="#0d2b59" stroke="#ffd34d"/><circle cx="5" cy="5" r="2.3" fill="#0d2b59" stroke="#ffd34d"/></g>`}
+  let o='';if(STATES)for(const s of STATES)o+=`<path d="${s.r.map(q=>path(q)+'Z').join('')}" fill="var(--land)" stroke="var(--border)" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  o+=`<path d="${path(r.line)}" fill="none" stroke="var(--route-case)" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><path d="${path(r.line)}" fill="none" stroke="var(--route)" stroke-width="4.5" stroke-linecap="round" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+  if(F.trail&&F.trail.length>1)o+=`<path d="${path(F.trail.map(t=>[t[2],t[1]]))}" fill="none" stroke="var(--trail)" stroke-width="2" stroke-dasharray="0.5 4.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  const a=r.towns[0],b=r.towns[r.towns.length-1];for(const t of[a,b]){const p=P([t[4],t[3]]);o+=`<circle cx="${p[0]}" cy="${p[1]}" r="${5*u}" fill="var(--land)" stroke="var(--route)" stroke-width="${2.5*u}"/><text x="${p[0]}" y="${p[1]+20*u}" text-anchor="middle" font-size="${13*u}" font-weight="650" fill="var(--ink)" stroke="var(--halo)" stroke-width="${3*u}" stroke-linejoin="round" paint-order="stroke" font-family="inherit">${esc(t[0])}</text>`}
+  const W0=where();if(W0){const p=P(W0.ll);o+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="26" fill="var(--route)" fill-opacity=".14"/><circle r="17" fill="#fff" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))"/><circle r="14" fill="var(--route)"/><path d="M-8.5,3.5V-3.2Q-8.5,-5.5 -6.2,-5.5H3.2Q4.6,-5.5 5.4,-4.3L8.2,-0.6Q8.7,0 8.7,0.8V3.5Z" fill="#fff"/><path d="M3.6,-4.1H4.9L6.9,-1.3H3.6Z" fill="var(--route)"/><circle cx="-4.6" cy="3.9" r="2.2" fill="var(--route)" stroke="#fff" stroke-width="1.3"/><circle cx="4.6" cy="3.9" r="2.2" fill="var(--route)" stroke="#fff" stroke-width="1.3"/></g>`}
   svg.innerHTML=o}
 
 const IMG={};

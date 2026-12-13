@@ -1,3 +1,5 @@
+import '../../public/via.js';
+const viaRoute = globalThis.viaRoute, validVia = globalThis.validVia;
 // Trip API, stored in Cloudflare D1. Runs as the Worker's /api/* handler (src/worker.js) or as a Pages Function.
 // Bindings: DB (D1), TRIP_KEY (secret: driver + co-pilot), FAMILY_KEY (optional secret: read-only family page).
 //
@@ -110,7 +112,7 @@ export async function onRequest({ request, env, params }) {
   if (route === 'family' && M === 'GET') {
     const st = (await getState()).json, share = st.share || 'town', route_ = st.route;
     const mile = st.mile ? st.mile[route_] : null;
-    const out = { route: route_, share, names: st.names || {}, pub: st.pub || {}, speed: st.speed, dayH: st.dayH, drv: !!st.drv, posAt: st.posAt || 0 };
+    const out = { route: route_, via: st.via || {}, share, names: st.names || {}, pub: st.pub || {}, speed: st.speed, dayH: st.dayH, drv: !!st.drv, posAt: st.posAt || 0 };
     if (share === 'hidden') { out.mile = null; out.posAt = 0; }
     else if (share === 'delayed') {
       const r = await env.DB.prepare('SELECT t, mile FROM pos WHERE trip = ? AND t < ? AND mile IS NOT NULL ORDER BY t DESC LIMIT 1').bind(trip, Date.now() - 45 * 60e3).first();
@@ -235,17 +237,26 @@ async function checkin({ env, request, url, trip, getState, body }) {
   if (st.status && st.status.k === 'night' && movedMi < 0.5 && now - lastT < NIGHT_GAP) { await note('parked'); return json({ ok: true, skipped: 'parked for the night' }); }
 
   // Which route: the current one unless the spot is clearly on another.
-  let key = T.routes[st.route] ? st.route : T.default, snap = snapTo(T.routes[key], lon, lat);
-  if (snap.off > 20) for (const k in T.routes) { if (k === key) continue; const s2 = snapTo(T.routes[k], lon, lat); if (s2.off < 8 && s2.off < snap.off) { key = k; snap = s2; } }
-  const r = T.routes[key], end = r.cum[r.cum.length - 1], mile = Math.max(0, Math.min(end, Math.round(snap.mile * 10) / 10));
-  const prev = st.mile && key === st.route ? Number(st.mile[key]) || 0 : null;
+  // Also notices when she's on an alternate road (or back on the main one) and follows it.
+  const via0 = st.via || {}, cur0 = T.routes[st.route] ? st.route : T.default;
+  let key = cur0, via = validVia(T, key, via0[key]), r = viaRoute(T, key, via), snap = snapTo(r, lon, lat);
+  if (snap.off > 5) {
+    for (const k in T.routes) {
+      const cur = validVia(T, k, via0[k]), opts = [cur];
+      T.alts.forEach((a, i) => { if (a.r !== k) return; const clash = (b) => b.m0 < a.m1 - 0.5 && a.m0 < b.m1 - 0.5; opts.push(cur.includes(i) ? cur.filter((j) => j !== i) : [...cur.filter((j) => !clash(T.alts[j])), i]); });
+      for (const v of opts) { const r2 = viaRoute(T, k, v), s2 = snapTo(r2, lon, lat); if (s2.off < Math.min(8, snap.off / 2) && s2.off < snap.off - 0.05) { key = k; via = validVia(T, k, v); r = r2; snap = s2; } }
+    }
+  }
+  const sameRoad = key === cur0 && via.join() === validVia(T, cur0, via0[cur0]).join();
+  const end = r.cum[r.cum.length - 1], mile = Math.max(0, Math.min(end, Math.round(snap.mile * 10) / 10));
+  const prev = st.mile && sameRoad ? Number(st.mile[key]) || 0 : null;
   const hours = last ? (now - last.t) / 3600e3 : 0, v = last && hours > 0.02 && hours < 3 ? movedMi / hours : null, spd = v != null && v < 100 ? v : null;   // ignore impossible speeds
   const driving = spd != null ? spd > 8 : !!st.drv;
 
   // Note where the day started (used for "driving left today"): local day at the van's time zone.
   const tz = townBefore(r, mile)[6], day = Math.floor((now + tz * 3600e3) / 86400e3);
   const dayStart = st.dayStart && st.dayStart.day === day ? st.dayStart : { day, mile: prev != null ? prev : mile };
-  const patch = { autoTry: { t: now, res: 'ok' }, dayStart, route: key, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
+  const patch = { autoTry: { t: now, res: 'ok' }, dayStart, route: key, via: { [key]: via }, mile: { [key]: mile }, posAt: now, drv: driving, gps: { t: now, lat, lon, acc: null, spd: spd == null ? null : Math.round(spd), live: false, src: 'auto' } };
   const next = merge(st, patch), at = Math.max(now, cur.at + 1);
   const stmts = [
     env.DB.prepare('INSERT INTO state (trip, json, at) VALUES (?, ?, ?) ON CONFLICT(trip) DO UPDATE SET json = excluded.json, at = excluded.at').bind(trip, JSON.stringify(next), at),

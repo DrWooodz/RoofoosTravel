@@ -80,6 +80,7 @@ def ask(q):
 def main():
     trip = json.load(open(f'public/trips/{TRIP}.json'))
     lines = {k: densify(r['line']) for k, r in trip['routes'].items()}
+    for i, a in enumerate(trip.get('alts', [])): lines[f'alt{i}'] = densify(a['line'])   # alternates can be taken too
     # cells covering every route's corridor, in route order so each request is one compact stretch
     cells, seen = [], set()
     pad_lat = CORRIDOR / 69 + 0.01
@@ -135,7 +136,7 @@ def write(lines, found):
         near = min((miles(lon, lat, x, y) for da in (-1, 0, 1) for do in (-1, 0, 1) for x, y in grid.get((ga + da, go + do), [])), default=99)
         if near <= CORRIDOR: out[cat_of(tg)].append([pid, lat, lon, tg])
     for v in out.values(): v.sort(key=lambda p: p[0])
-    res = {'trip': TRIP, 'made': time.strftime('%Y-%m-%d'), 'corridor': CORRIDOR, 'cats': out}
+    res = {'trip': TRIP, 'made': time.strftime('%Y-%m-%d'), 'corridor': CORRIDOR, 'alts': True, 'cats': out}
     with open(f'public/data/places-{TRIP}.json', 'w') as f: json.dump(res, f, separators=(',', ':'), ensure_ascii=False)
     print({k: len(v) for k, v in out.items()})
 

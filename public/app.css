@@ -151,3 +151,15 @@ select.field{width:100%;min-height:44px;border-radius:10px;border:0;background:v
 a.btn{text-decoration:none}
 /* only pins and the van take taps on the map; lines, labels and shading let them through */
 #map *{pointer-events:none}#map [data-act],#map [data-act] *,#van,#van *{pointer-events:auto}
+/* quick actions under "How's it going?" */
+.qact{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.qact button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px 9px;border:0;border-radius:12px;background:var(--fill);color:var(--blue);font:inherit;font-size:13px;font-weight:600}
+.qact svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qact button:active{opacity:.6}
+/* spending summary */
+.xsum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.xsum div{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:14px}
+.xsum span{color:var(--ink2)}.xsum b{font-variant-numeric:tabular-nums;font-weight:600}
+.xgas{margin:10px 2px 0;color:var(--ink2);font-size:13px}
+.row .emo{font-size:22px;width:30px;text-align:center;margin-right:10px;flex:none}
+input.inl.dt{max-width:210px;text-align:right;font:inherit;color:var(--blue)}

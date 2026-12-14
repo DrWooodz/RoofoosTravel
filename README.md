@@ -25,7 +25,7 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
 - **Map**: full-screen route map with the van, trail, alternates, reach rings and places; layers in a sheet.
 - **Plan**: *Today* (hours left today work themselves out from where the day started, with a per-day
   override), *Tomorrow* (from tonight's stop: try hours for tomorrow, where to stop, hazards, alerts,
-  forecast) and *Whole trip* (today's leg, then hours a day → days and arrival, alternates, spending).
+  forecast) and *Whole trip* (today's leg, then hours a day → days and arrival, alternates).
 - **Weather**: NWS alerts on the next 600 miles, forecasts where she'll stop, state road-condition links.
 - **Nearby places**: category chips on the Map (gas, coffee, books, thrift, restrooms/rest areas) show places
   along the route from OpenStreetMap, local and independent first; chains appear only where there's no local
@@ -34,10 +34,10 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
   Results are cached on the phone for a week.
 - **Journal**: statuses, mood, notes, photos, milestones (state lines, summits, halfway), family cheers, and
   private messages between driver and co-pilot.
-- **Expenses**: tapping *Gas / food* or *Done for the night* offers a skippable "log it" sheet (amount, gallons
-  for gas, note); the Journal's + also has *Expense*. Plan → Whole trip shows spending by category, gallons,
-  price per gallon, the van's real mpg (from the gallons between fill-ups) and a gas estimate for the rest of
-  the trip. Expenses are private to driver and co-pilot.
+- **Expenses**: log one from *Expense* on the Drive screen, the Journal's +, or the skippable sheet after *Gas / food*
+  and *Done for the night*. *Journal → Spending* (also *Trip log → Spending* on Home) shows the total, each category,
+  gallons, $/gal, mpg and an estimate of gas to finish, plus every expense. Tap one to change or delete it; a missed one
+  can be added with the date and time it happened. Expenses are private to driver and co-pilot.
 - **Settings** (gear on Home): role, Live GPS, names, what family sees, route, speed, map layers, notes, sharing.
 
 ## Automatic check-ins (iPhone Shortcuts)

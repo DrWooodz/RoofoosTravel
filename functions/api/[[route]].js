@@ -13,6 +13,7 @@ const viaRoute = globalThis.viaRoute, validVia = globalThis.validVia;
 //   POST /api/posts {kind, text, ...}    -> adds a post; optional photo {full, thumb} as base64 JPEG
 //   (expenses are posts with kind 'expense', amount, qty = gallons, cat; always private to the team)
 //   POST /api/posts/delete {id}          -> removes a post (and its photo)
+//   POST /api/posts/update {id, ...}     -> edits an expense (amount, qty, cat, text, t, mile) or a note's text
 //   GET  /api/familykey                  -> {key} so the app can copy the family link
 //   GET|POST /api/checkin?lat=..&lon=..  -> automatic check-in from an iPhone Shortcut. Takes the passphrase as
 //                                           &key= (Shortcuts can't easily set headers). The server snaps the spot
@@ -184,6 +185,24 @@ export async function onRequest({ request, env, params }) {
       if (String(e).includes('UNIQUE')) return json({ ok: true, dup: true });
       throw e;
     }
+  }
+  // Edit an expense (fix a typo, a missed log added later) or the text of a note. Team only.
+  if (route === 'posts/update' && M === 'POST') {
+    const id = Number(body && body.id);
+    const p = await env.DB.prepare('SELECT kind FROM posts WHERE trip = ? AND id = ?').bind(trip, id).first();
+    if (!p) return json({ error: 'not found' }, 404);
+    if (p.kind === 'expense') {
+      const amount = Number(body.amount), qty = body.qty == null || body.qty === '' ? null : Number(body.qty), t = Number(body.t), mile = body.mile == null ? null : Number(body.mile);
+      if (!(amount > 0 && amount < 10000)) return json({ error: 'amount should be between 0 and 10,000' }, 400);
+      if (qty != null && !(qty > 0 && qty < 100)) return json({ error: 'gallons should be between 0 and 100' }, 400);
+      if (!['gas', 'food', 'lodging', 'other'].includes(body.cat)) return json({ error: 'unknown category' }, 400);
+      if (!(t > Date.now() - 400 * 86400e3 && t < Date.now() + 86400e3)) return json({ error: 'date is out of range' }, 400);
+      await env.DB.prepare('UPDATE posts SET amount = ?, qty = ?, cat = ?, text = ?, t = ?, mile = COALESCE(?, mile) WHERE trip = ? AND id = ?')
+        .bind(Math.round(amount * 100) / 100, qty, body.cat, str(body.text, 200), Math.round(t), Number.isFinite(mile) ? mile : null, trip, id).run();
+    } else if (p.kind === 'note') {
+      await env.DB.prepare('UPDATE posts SET text = ? WHERE trip = ? AND id = ?').bind(str(body.text, 2000), trip, id).run();
+    } else return json({ error: 'this kind of post cannot be edited' }, 400);
+    return json({ ok: true });
   }
   if (route === 'posts/delete' && M === 'POST') {
     const id = Number(body && body.id);

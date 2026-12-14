@@ -203,7 +203,12 @@ const IC={
   cloud:'<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18H7Z"/></svg>',
   road:'<svg viewBox="0 0 24 24"><path d="M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v2"/></svg>',
   pin:'<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
-  day:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>'};
+  day:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  note:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
+  photo:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  money:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/></svg>',
+  chat:'<svg viewBox="0 0 24 24"><path d="M5 18.5 3.5 21l.6-4A8 8 0 1 1 7 19.4L5 18.5Z"/></svg>',
+  share:'<svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>'};
 const icn=(k,c)=>`<span class="icn" style="background:${c}">${IC[k]}</span>`;
 const row=o=>`<${o.href?`a href="${o.href}" target="_blank" rel="noopener"`:'button'} class="row${o.icon?' ic':''}${o.chev===false?'':' chev'}"${o.act?` data-act="${o.act}"`:''}${o.arg!=null?` data-arg="${esc(o.arg)}"`:''}${o.go?` data-go="${o.go}"`:''}>${o.icon||''}<span class="rt"><b>${o.title}</b>${o.sub?`<small>${o.sub}</small>`:''}${o.extra||''}</span>${o.val!=null?`<span class="rv">${o.val}</span>`:''}</${o.href?'a':'button'}>`;
 const sw=(act,on,arg)=>`<button class="sw" role="switch" aria-checked="${!!on}" data-act="${act}"${arg?` data-arg="${arg}"`:''}></button>`;
@@ -237,16 +242,17 @@ function renderHome(){const I=posInfo(),best=REC.out[0],driver=ROLE==='driver',p
   if(driver){$('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)}</p><h1>Drive</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>You're near</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}</p>
       <button class="btn fill big" data-act="gpsNow" style="width:100%;margin-top:16px">Update location</button>
-      <div class="row" style="padding:14px 0 4px"><span class="rt"><b>Live GPS</b><small>Updates every few minutes and keeps the screen on</small></span>${sw('gpsLive',LIVE)}</div>
-</div>
-    <div class="sec">Or tap where you are</div><div class="chips">${chips}</div>
+      ${LIVE?`<div class="row" style="padding:14px 0 2px"><span class="rt"><b>Live GPS is on</b><small>Updates every few minutes while the app is open</small></span>${sw('gpsLive',LIVE)}</div>`:''}
+      <div class="sec" style="margin:16px 0 8px">Or tap the town you're in</div><div class="chips" style="margin:0 -16px;padding:0 16px">${chips}</div></div>
     ${statusCard()}
-    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('star','#ff9500'),title:'Find gas, coffee, books…',sub:'Along your route, local spots first',go:'map'})}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('copilot'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`;return}
+    <div class="sec">Ahead</div><div class="group">${rowTonight(best,true)}${rowAlerts()}${rowHazard(I.m)}${row({icon:icn('pin','#ff9500'),title:'Find gas, coffee, restrooms…',sub:'Along your route, local spots first',go:'map'})}</div>
+    <div class="sec">Trip log</div><div class="group">${logRows('copilot')}</div>`;return}
   $('v-home').innerHTML=`<header class="lt row0"><div><p>${esc(TRIP.title)} · ${esc(R().name)}</p><h1>Overview</h1></div>${gear}</header>${bannerHTML()}
     <div class="card hero"><div class="lbl"><i class="live ${I.cls}"></i>The van</div><h2>${esc(I.place)}</h2><p>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</p>${driverLine()}
       <div class="prog"><i style="width:${pct.toFixed(1)}%"></i></div><div class="progl"><span>${num(I.m)} mi driven</span><span>${num(I.left)} mi · ${fDur(miToMin(I.left))} to go</span></div>
       <div class="btns"><button class="btn" data-go="map">Open map</button></div></div>
-    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}${row({icon:icn('route','var(--purple)'),title:`Message ${esc(roleName('driver'))}`,act:'compose',arg:'msg'})}${row({icon:icn('star','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})}</div>`}
+    <div class="sec">Today</div><div class="group">${rowTonight(best)}${rowAlerts()}${rowHazard(I.m)}${rowArrive()}</div>
+    <div class="sec">Trip log</div><div class="group">${logRows('driver')}</div>`}
 function renderMapBits(){const I=posInfo();$('where').innerHTML=`<b><i class="live ${I.cls}"></i>${esc(I.place)}</b><span>${esc(I.sub)}${I.est?` · ${esc(I.est)}`:''}</span>`;
   const n=placesList().length;if(isDriver())$('where').dataset.act='setloc';else $('where').removeAttribute('data-act');$('mbottom').innerHTML=`${isDriver()?'<button class="pill fill" data-act="gpsNow">Update location</button>':''}${S.show.poi&&n&&!NPCAT?`<button class="pill" data-act="places">${IC.star.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')} ${n} nearby</button>`:''}`;
   $('npbar').innerHTML=NPC.map(c=>`<button class="chip${NPCAT===c[0]?' cur':''}" data-act="npcat" data-arg="${c[0]}">${c[2]} ${c[1]}</button>`).join('');
@@ -275,10 +281,10 @@ function renderPlan(){const m=S.mile[S.route],best=REC.out[0],end=total();let bo
     <div class="sec">Hours of driving per day</div><div class="group">${PACES.map(h=>{const p=tripPlan(h),n=p.days.length,last=p.days[n-1];const when=h?`${n} day${n>1?'s':''} · arrive ${dayLabel(last.off)}`:`about ${fDur(miToMin(left))} · arrive ~${fT(Date.now()+miToMin(left)*60e3,last.to[6])}`;
       return`<button class="row" data-act="pace" data-arg="${h}"><span class="rt"><b>${h?h+' hours a day':'Non-stop'}</b><small>${when}</small></span>${S.dayH===h?'<span class="check"></span>':''}</button>`}).join('')}</div>
     ${S.dayH?`<div class="sec">Day by day</div><div class="group">${P0.days.map((d,i)=>row({icon:icn('day','var(--blue)'),title:`${dayLabel(d.off)}${d.off>1?'':' · '+dayDate(d.off)}`,sub:`${esc(d.to[0])}, ${d.to[1]} · ${num(d.mi)} mi · ${fDur(d.tot)}`,extra:`<span class="fcd" data-fd="${d.to[3]},${d.to[4]},${d.off}">${fdText(d.to[3],d.to[4],d.off)}</span>`,act:'day',arg:i})).join('')}</div><p class="foot">Today uses the hours left today; every day after uses ${S.dayH} hours.</p>`:''}
-    ${spendRows()}${altRows()}`}
+    ${altRows()}`}
   $('v-plan').innerHTML=`<header class="lt"><h1>Plan</h1></header><div style="margin:6px 0 4px">${segc('planseg',[['today','Today'],['tomorrow','Tomorrow'],['trip','Whole trip']],PLANSEG)}</div>${body}`}
 function altRows(){const m=S.mile[S.route],as=altsHere().filter(a=>a.e1>m+2).sort((a,b)=>a.e0-b.e0);if(!as.length)return'';
-  return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=altDt(a);return row({icon:icn('route',a.on?'var(--accent)':'var(--alt)'),title:`${esc(a.n)}${a.on?' <span class="tag blue">Taking</span>':''}`,sub:`${a.e0>m?`Turn-off in ${num(a.e0-m)} mi`:a.on&&a.e1>m?'On it now':'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
+  return`<div class="sec">Alternate routes ahead</div><div class="group">${as.map(a=>{const dt=altDt(a);return row({icon:icn('route',a.on?'var(--accent)':'var(--alt)'),title:`${esc(a.n)}${a.on?' <span class="tag blue">Taking</span>':''}`,sub:`${a.e0>m+1?`Turn-off in ${num(a.e0-m)} mi`:a.e0>m-1&&!a.on?'Turn-off is here':a.on&&a.e1>m?'On it now':'Past the turn-off'} · ${Math.abs(dt)<20?'about the same time':`${dt<0?'saves':'adds'} ${fDur(Math.abs(dt))}`}`,act:'alt',arg:a.i})}).join('')}</div>`}
 function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhead(),best=REC.out[0],P0=tripPlan(S.dayH||8);
   const al=ALERTS.ok===undefined?row({title:'Checking…',chev:false}):!ALERTS.ok?row({title:'Couldn\'t reach the National Weather Service',sub:navigator.onLine?'Will retry automatically.':'No connection right now.',chev:false}):A.length?A.map(a=>{const f=townNear(a.m0),t=townNear(a.m1);return row({icon:`<span class="dot" style="background:var(${sevA(a)?'--red':'--orange'});margin:0 10px"></span>`,title:esc(a.ev),sub:`${f===t?`Near ${esc(f[0])}`:`${esc(f[0])} → ${esc(t[0])}`} · ${a.m0-m<5?'here now':`in ${num(a.m0-m)} mi`}${a.ends?` · until ${fD(Date.parse(a.ends),tz).slice(0,3)} ${fT(Date.parse(a.ends),tz)}`:''}`,act:'alert',arg:a.id})}).join(''):row({icon:icn('cloud','var(--green)'),title:'No active alerts',sub:`Along the route to ${esc(townNear(Math.min(total(),m+AHEAD))[0])}`,chev:false});
   const sts=[...new Set(R().towns.filter(t=>t[2]>=m-5).map(t=>t[1]))].filter(x=>S511[x]);
@@ -289,23 +295,23 @@ function renderWeather(){const m=S.mile[S.route],tz=townBefore(m)[6],A=alertsAhe
   const b=$('wxBadge'),n=A.filter(sevA).length||A.length;b.hidden=!n;b.textContent=n}
 function renderMore(){if(document.activeElement&&document.activeElement.closest('#moreBody input'))return;$('moreBody').innerHTML=`<div class="sec">This phone</div><div class="group">
     <div class="row"><span class="rt"><b>Used by</b></span><div style="width:190px">${segc('role',[['driver','Driver'],['copilot','Co-pilot']],ROLE)}</div></div>
-    <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div>
+    <button class="row chev" data-act="auto"><span class="rt"><b>Automatic check-ins</b><small>Her iPhone sends its location when Maps opens, it charges, or it connects to the van</small></span><span class="rv">${S.gps&&S.gps.src==='auto'?ago(S.gps.t):'Set up'}</span></button>
     <button class="row chev" data-act="install"><span class="rt"><b>Add to Home Screen</b><small>Opens full screen, like an app</small></span><span class="rv">${installed()?'Installed':''}</span></button>
-    <button class="row chev" data-act="auto"><span class="rt"><b>Automatic check-ins</b><small>Her iPhone sends its location when Maps opens, it charges, or it connects to the van</small></span><span class="rv">${S.gps&&S.gps.src==='auto'?ago(S.gps.t):'Set up'}</span></button></div>
-  <div class="sec">Names</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
+    <div class="row"><span class="rt"><b>Live GPS</b><small>Shares this phone's location while the app is open</small></span>${sw('gpsLive',LIVE)}</div></div>
+  <div class="sec">Trip</div><div class="group">${Object.entries(DATA).map(([k,r0])=>{const r=viaRoute(TRIP,k,S.via[k]);return`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)}${r.alts.length?` · via ${esc(r.viaNames.join(' + '))}`:''} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`}).join('')}
+    <div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div>
+    ${isDriver()?'':`<button class="row chev" data-act="setloc"><span class="rt"><b>Correct the van's position</b><small>Only if her phone hasn't checked in. Asks before changing anything.</small></span></button>`}</div>
+  <p class="foot">To take an alternate road, tap it on the map or under Plan › Whole trip. Hours per day are set in Plan.</p>
+  <div class="sec">People</div><div class="group"><label class="row"><span class="rt"><b>Driver</b></span><input class="inl" data-name="driver" value="${esc((S.names||{}).driver||'')}" placeholder="Her name" autocomplete="off"></label><label class="row"><span class="rt"><b>Co-pilot</b></span><input class="inl" data-name="copilot" value="${esc((S.names||{}).copilot||'')}" placeholder="Your name" autocomplete="off"></label></div>
   <div class="sec">Family page</div><div class="group"><div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>What family sees</b><small>${({town:'The nearest town, not the exact spot.',exact:'Exact position and trail.',delayed:'Exact position from about 45 minutes ago.',hidden:'Location is paused. Notes, photos and milestones still show.'})[S.share||'town']}</small></span>${segc('share',[['town','Town'],['exact','Exact'],['delayed','Delayed'],['hidden','Hidden']],S.share||'town')}</div><button class="row chev" data-act="sharefam"><span class="rt blue">Share with family…</span></button></div>
   <p class="foot">Family can see statuses, notes, photos, milestones and cheers, never your messages to each other. The driver decides how precise the location is.</p>
-  ${isDriver()?'':`<div class="sec">Van position</div><div class="group"><button class="row chev" data-act="setloc"><span class="rt"><b>Correct the van's position</b><small>Only if her phone hasn't checked in. Asks before changing anything.</small></span></button></div>`}
-  <div class="sec">Route</div><div class="group">${Object.entries(DATA).map(([k,r0])=>{const r=viaRoute(TRIP,k,S.via[k]);return`<button class="row" data-act="route" data-arg="${k}"><span class="rt"><b>${esc(r.name)}</b><small>${esc(r.via)}${r.alts.length?` · via ${esc(r.viaNames.join(' + '))}`:''} · ${num(r.cum[r.cum.length-1])} mi</small></span>${k===S.route?'<span class="check"></span>':''}</button>`}).join('')}</div><p class="foot">To take an alternate road, tap it on the map or under Plan › Whole trip.</p>
-  <div class="sec">Driving</div><div class="group"><div class="row"><span class="rt"><b>Average speed</b></span><span class="rv">${S.speed} mph</span><span class="step"><button data-act="spd" data-arg="-1" aria-label="Slower">−</button><button data-act="spd" data-arg="1" aria-label="Faster">+</button></span></div></div>
   <div class="sec">Nearby places</div><div class="group">
     <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>How far off the route</b></span>${segc('npdetour',[['1','1 mi'],['3','3 mi'],['5','5 mi'],['10','10 mi']],S.np.detour)}</div>
     <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>How far ahead</b></span>${segc('nprange',[['tonight','Tonight'],['tomorrow','Tomorrow'],['300','300 mi']],S.np.range)}</div>
     <div class="row" style="display:block"><span class="rt" style="margin-bottom:8px"><b>Chains</b><small>${({local:'Only local, independent places.',prefer:'Local first. Chains only where there\'s no local option nearby, marked "Chain".',all:'Everything, chains marked.'})[S.np.chains]}</small></span>${segc('npchains',[['local','Local only'],['prefer','Prefer local'],['all','Everything']],S.np.chains)}</div></div>
   <p class="foot">Pick a category on the Map (gas, coffee, books, thrift, restrooms) to see places along the route.</p>
-  <div class="sec">Map</div><div class="group">${layerRows()}</div>
   <div class="sec">${esc(TRIP.vehicle.replace(/^\d{4}\s+/,''))} notes</div><div class="group">${(TRIP.tips||[]).map(t=>row({title:esc(t[0]),sub:esc(t[1]),chev:false})).join('')}</div>
-  <div class="sec">Sharing</div>`}
+  <div class="sec">About</div>`}
 const LAYERS=[['trail','Trail','Where the van has been'],['reach','Reach rings','How far each hour of driving gets you'],['alts','Alternate routes','Other highways that rejoin the route'],['poi','Places to see','Detours worth a stop'],['roads','All highways','Every US and interstate highway']];
 const layerRows=()=>LAYERS.map(([k,t,s])=>`<div class="row"><span class="rt"><b>${t}</b><small>${s}</small></span>${sw('layer',S.show[k],k)}</div>`).join('');
 function placesList(){if(!REACH||!GN)return[];const B=REACH.B,lim=B[B.length-1];return POI.map((q,i)=>({q,i,dm:REACH.dist[GN.poi[i]]})).filter(x=>isFinite(x.dm)&&x.dm<=lim*1.15).sort((a,b)=>a.dm-b.dm)}
@@ -406,7 +412,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'mood':case'energy':{const md={...(S.mood||{})};if(a==='mood')md.v=+v;else md.e=+v;const lastT=md.t||0;md.t=Date.now();S.mood=md;save();update();clearTimeout(window.__mt);window.__mt=setTimeout(()=>{if(Date.now()-lastT>15*60e3||a==='energy')addPost({kind:'mood',mood:md.v||3,energy:md.e||null},true)},2500);if(md.e===1&&a==='energy')toast('Noted. Your co-pilot will see you\'re tired.');break}
     case'compose':sheetCompose(v);break;case'ck':{if(v==='expense'){sheetExpense('gas');break}const keep=$('ctext')?$('ctext').value:'';CK=v;sheetCompose.draw();$('ctext').value=keep;break}
     case'quick':$('ctext').value=v;break;case'send':sendCompose();break;
-    case'post':sheetPost(v);break;
+    case'post':{const p=POSTS.find(x=>String(x.id)===String(v));if(p&&p.kind==='expense'&&!String(p.id).startsWith('local'))sheetExpense(null,null,null,v);else sheetPost(v);break}
     case'postdel':confirmSheet('Delete this?','It disappears for everyone, including the family page.','Delete',()=>(async()=>{try{await api('posts/delete',{method:'POST',body:JSON.stringify({id:+v})});POSTS=POSTS.filter(p=>String(p.id)!==String(v));closeSheet();renderPostsUI();toast('Deleted.')}catch(e){toast('Couldn\'t delete right now.')}})(),true);break;
     case'speak':{const p=POSTS.find(x=>String(x.id)===String(v));if(p)speak(`${p.kind==='msg'?'Message from '+roleName(p.role)+'. ':''}${p.text||''}`);break}
     case'seen':markSeen();break;
@@ -419,7 +425,7 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
     case'npdetour':S.np={...S.np,detour:+v};save();update();break;case'nprange':S.np={...S.np,range:v};save();update();break;case'npchains':S.np={...S.np,chains:v};save();update();break;
     case'install':if(INSTALL&&b.closest('#sheet')){INSTALL.prompt();INSTALL.userChoice.finally(()=>{INSTALL=null;closeSheet();renderMore()})}else sheetInstall();break;
     case'auto':sheetAuto();break;case'autocopy':(async()=>{try{await navigator.clipboard.writeText($('autoUrl').value);toast('Link copied. Paste it into Get Contents of URL.')}catch(e){$('autoUrl').select();toast('Select the link and copy it.')}})();break;
-    case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xlist':sheetXList(v);break;
+    case'xk':XK=v;sheetExpense.draw();break;case'xsave':saveExpense();break;case'xadd':sheetExpense('gas');break;case'xedit':sheetExpense(null,null,null,v);break;case'xlist':JFILTER='spend';renderJournal();showTab('jr');break;
     case'route':if(v!==S.route)confirmSheet('Switch route?',`Switch the trip to <b>${esc(DATA[v].name)}</b> (${esc(DATA[v].via)})? The plan, map and family page all change to it.`,'Switch route',()=>setRoute(v));break;
     case'layer':S.show[v]=!S.show[v];save();({roads:drawRoads,reach:drawReach,alts:drawAlts,trail:drawTrail})[v]?.();update();refreshSheet();break;
   }});
@@ -469,7 +475,7 @@ function statusCard(){const st=S.status||{},md=S.mood||{};return`<div class="sec
   <div class="stgrid">${STATUSES.map(([k,l,c])=>`<button class="stbtn${st.k===k?' on':''}" data-act="status" data-arg="${k}" style="--c:${c}">${l}</button>`).join('')}</div>
   <div class="moods">${MOODS.map((e,i)=>`<button class="mood${md.v===i+1?' on':''}" data-act="mood" data-arg="${i+1}" aria-label="Mood ${i+1} of 5">${e}</button>`).join('')}</div>
   <div style="margin-top:10px">${segc('energy',ENERGY,String(md.e||''))}</div>
-  <div class="btns"><button class="btn" data-act="compose" data-arg="note">Write a note</button><button class="btn" data-act="compose" data-arg="photo">Add a photo</button></div></div>`}
+  <div class="qact"><button data-act="compose" data-arg="note">${IC.note||''}<span>Note</span></button><button data-act="compose" data-arg="photo">${IC.photo||''}<span>Photo</span></button><button data-act="xadd">${IC.money||''}<span>Expense</span></button></div></div>`}
 function driverLine(){const st=S.status,md=S.mood;if(!st&&!md)return'';const parts=[];if(st&&STX[st.k])parts.push(`${STX[st.k][1]} · ${ago(st.t)}`);if(md&&md.v)parts.push(MOODS[md.v-1]);if(md&&md.e)parts.push(`energy ${ENERGY.find(x=>+x[0]===md.e)[1].toLowerCase()}`);
   return`<p class="dline${md&&md.e===1?' tired':''}">${esc(roleName('driver'))}: ${esc(parts.join(' · '))}${md&&md.e===1&&Date.now()-md.t<3*H?' · <b>consider an earlier stop</b>':''}</p>`}
 
@@ -484,11 +490,11 @@ function postHTML(p){const tz=townBefore(p.mile||S.mile[S.route])[6],where=p.mil
   else if(k==='msg')body=`<div class="bub ${p.role===ROLE?'me':''}"><small>${who} · ${fT(p.t,tz)} · only you two</small>${esc(p.text)}</div>`;
   else body=`${p.photo?`<img data-photo="${p.photo}" data-size="thumb" alt="Photo from ${who}" class="ph">`:''}${p.text?`<p class="nt">${esc(p.text)}</p>`:''}<small class="pm">${who} · ${time}</small>`;
   return`<button class="post k-${k}${p.pending?' pend':''}" data-act="post" data-arg="${p.id}">${body}</button>`}
-function renderJournal(){const L=POSTS.filter(p=>JFILTER==='all'||(JFILTER==='msg'?p.kind==='msg':p.kind==='photo'||p.kind==='note'));let html='',day='';
+function renderJournal(){const L=JFILTER==='spend'?[]:POSTS.filter(p=>JFILTER==='all'||(JFILTER==='msg'?p.kind==='msg':p.kind==='photo'||p.kind==='note'));let html='',day='';
   for(const p of L){const tz=townBefore(p.mile||S.mile[S.route])[6],d=fD(p.t,tz);if(d!==day){day=d;html+=`<div class="sec">${d===fD(Date.now(),tz)?'Today':d}</div>`}html+=postHTML(p)}
-  $('v-jr').innerHTML=`<header class="lt row0"><h1>Journal</h1><button class="fab plus" data-act="compose" data-arg="note" aria-label="New post"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
-  <div style="margin:6px 0 4px">${segc('jfilter',[['all','Everything'],['notes','Notes & photos'],['msg','Messages']],JFILTER)}</div>
-  ${html||`<div class="card empty"><p>Nothing yet. ${ROLE==='driver'?'Tap a status on the Drive screen, or add a note or photo.':'Statuses, notes, photos and cheers show up here as they come in.'}</p></div>`}`;fillPhotos($('v-jr'))}
+  $('v-jr').innerHTML=`<header class="lt row0"><h1>Journal</h1><button class="fab plus" ${JFILTER==='spend'?'data-act="xadd" aria-label="Add an expense"':`data-act="compose" data-arg="${JFILTER==='msg'?'msg':'note'}" aria-label="New post"`}><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header>
+  <div style="margin:6px 0 4px">${segc('jfilter',[['all','All'],['notes','Notes'],['msg','Messages'],['spend','Spending']],JFILTER)}</div>
+  ${JFILTER==='spend'?spendView():html||`<div class="card empty"><p>Nothing yet. ${ROLE==='driver'?'Tap a status on the Drive screen, or add a note or photo.':'Statuses, notes, photos and cheers show up here as they come in.'}</p></div>`}`;fillPhotos($('v-jr'))}
 function renderPostsUI(){renderJournal();renderHome();if(PLANSEG==='trip')renderPlan();const n=unreadMsgs().length+unreadCheers().length,b=$('jrBadge');b.hidden=!n;b.textContent=n}
 
 // --- compose sheet
@@ -531,26 +537,47 @@ function updatePub(){if(!REC||!REC.out[0])return;const p=tripPlan(S.dayH||8),n=p
 const XCAT=[['gas','Gas','⛽'],['food','Food','🍔'],['lodging','Lodging','🛏️'],['other','Other','🧾']],XC=Object.fromEntries(XCAT.map(c=>[c[0],c]));
 const money=n=>'$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dec=v=>{const n=parseFloat(String(v||'').replace(/[$,\s]/g,''));return isFinite(n)?n:NaN};
-let XK='gas';
-function sheetExpense(cat,title,skip){XK=XC[cat]?cat:'gas';const draw=()=>{const keep=['xAmt','xQty','xNote'].map(id=>$(id)?$(id).value:'');$('shT').textContent=title||'Log an expense';
+let XK='gas',XE=null;   // XE: the expense being edited (null when adding)
+const dtVal=t=>{const d=new Date(t);return new Date(t-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)};
+// where the van was at a past time: nearest trail point, else the nearest post with a mile
+function mileAt(t){let best=null,bd=3*H;for(const p of TRAIL){const d=Math.abs(p[0]-t);if(d<bd&&p[3]!=null){bd=d;best=p[3]}}if(best!=null)return best;
+  bd=6*H;for(const p of POSTS){if(p.mile==null||p.kind==='expense'||String(p.id).startsWith('local'))continue;const d=Math.abs(p.t-t);if(d<bd){bd=d;best=p.mile}}return best}
+function sheetExpense(cat,title,skip,id){XE=id!=null?POSTS.find(p=>String(p.id)===String(id))||null:null;XK=XE?(XC[XE.cat]?XE.cat:'other'):XC[cat]?cat:'gas';let first=true;
+  const draw=()=>{const keep=['xAmt','xQty','xNote','xWhen'].map(k=>$(k)?$(k).value:null);$('shT').textContent=XE?'Edit expense':title||'Add an expense';
   $('shB').innerHTML=`${segc('xk',XCAT.map(c=>[c[0],c[1]]),XK)}<div class="group" style="margin-top:12px">
     <label class="row"><span class="rt"><b>Amount</b></span><input class="inl" id="xAmt" inputmode="decimal" placeholder="$0.00" autocomplete="off"></label>
     ${XK==='gas'?'<label class="row"><span class="rt"><b>Gallons</b><small>Optional, for price per gallon and mpg</small></span><input class="inl" id="xQty" inputmode="decimal" placeholder="0.0" autocomplete="off"></label>':''}
-    <label class="row"><span class="rt"><b>Note</b></span><input class="inl" id="xNote" maxlength="80" placeholder="Optional" autocomplete="off"></label></div>
-  <button class="btn fill big" data-act="xsave" style="width:100%;margin-top:12px">Save</button>${skip?`<button class="btn" data-act="close" style="width:100%;margin-top:8px">${skip}</button>`:''}
-  <p class="foot">Only the two of you can see expenses.</p>`;['xAmt','xQty','xNote'].forEach((id,i)=>{if($(id))$(id).value=keep[i]})};
+    <label class="row"><span class="rt"><b>Note</b></span><input class="inl" id="xNote" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+    <label class="row"><span class="rt"><b>When</b><small>${XE?'Change it if it was logged at the wrong time':'Leave as is, or set it for one you forgot'}</small></span><input class="inl dt" id="xWhen" type="datetime-local"></label></div>
+  <button class="btn fill big" data-act="xsave" style="width:100%;margin-top:12px">${XE?'Save changes':'Save'}</button>${skip?`<button class="btn" data-act="close" style="width:100%;margin-top:8px">${skip}</button>`:''}
+  ${XE&&!String(XE.id).startsWith('local')?`<div class="group" style="margin-top:16px"><button class="row" data-act="postdel" data-arg="${XE.id}"><span class="rt red">Delete expense</span></button></div>`:''}
+  <p class="foot">Only the two of you can see expenses.${XE?` Logged by ${esc(XE.who||roleName(XE.role))}.`:''}</p>`;
+  const v=first&&XE?[String(XE.amount),XE.qty?String(XE.qty):'',XE.text||'',dtVal(XE.t)]:keep;first=false;
+  ['xAmt','xQty','xNote','xWhen'].forEach((k,i)=>{if($(k)&&v[i]!=null)$(k).value=v[i]});if(!$('xWhen').value)$('xWhen').value=dtVal(Date.now());$('xWhen').max=dtVal(Date.now()+60e3)};
   openSheet('',' ');draw();SH=null;sheetExpense.draw=draw}
-async function saveExpense(){const amount=dec($('xAmt').value),qty=$('xQty')?dec($('xQty').value):NaN,note=$('xNote').value.trim();
+async function saveExpense(){const amount=dec($('xAmt').value),qty=$('xQty')?dec($('xQty').value):NaN,note=$('xNote').value.trim(),w=$('xWhen').value?new Date($('xWhen').value).getTime():Date.now();
   if(!(amount>0&&amount<10000))return toast('Enter the amount, like 48.20.');if($('xQty')&&$('xQty').value&&!(qty>0&&qty<100))return toast('Gallons should be a number like 14.2.');
-  closeSheet();await addPost({kind:'expense',amount:Math.round(amount*100)/100,qty:qty>0?Math.round(qty*1000)/1000:null,cat:XK,text:note},true);toast(`Logged ${money(amount)} for ${XC[XK][1].toLowerCase()}.`)}
+  if(!(w>0))return toast('Pick a date and time.');if(w>Date.now()+5*60e3)return toast('That time is in the future.');
+  const cat=XK,q=qty>0?Math.round(qty*1000)/1000:null,amt=Math.round(amount*100)/100,mm=mileAt(w);
+  if(XE){const body={id:XE.id,amount:amt,qty:q,cat,text:note,t:w};if(Math.abs(w-XE.t)>20*60e3&&mm!=null)body.mile=Math.round(mm*10)/10;
+    try{await api('posts/update',{method:'POST',body:JSON.stringify(body)});Object.assign(XE,body);closeSheet();renderPostsUI();pullPosts();toast('Expense updated.')}
+    catch(e){if(e.message!=='auth')toast(e.detail?`Couldn't save: ${e.detail}.`:'Couldn\'t save right now. Try again with a connection.')}return}
+  closeSheet();const past=Math.abs(w-Date.now())>20*60e3,extra={};if(past){extra.t=w;if(mm!=null){const pt=ptAt(mm);Object.assign(extra,{mile:Math.round(mm*10)/10,lat:pt[1],lon:pt[0]})}}
+  await addPost({kind:'expense',amount:amt,qty:q,cat,text:note,...extra},true);toast(`Logged ${money(amount)} for ${XC[cat][1].toLowerCase()}${past?` on ${fD(w,townBefore(mm||S.mile[S.route])[6])}`:''}.`)}
 function spend(){const X=POSTS.filter(p=>p.kind==='expense'&&p.amount>0),by={};let tot=0;for(const p of X){const c=XC[p.cat]?p.cat:'other';by[c]=(by[c]||0)+p.amount;tot+=p.amount}
-  const gas=X.filter(p=>p.cat==='gas'&&p.qty>0).sort((a,b)=>a.t-b.t),gal=gas.reduce((a,p)=>a+p.qty,0),gasAmt=gas.reduce((a,p)=>a+p.amount,0);
+  const gas=X.filter(p=>p.cat==='gas'&&p.qty>0).sort((a,b)=>a.t-b.t).filter((p,i,A)=>!A.slice(0,i).some(q=>(q.mile||0)>(p.mile||0)+1)),gal=gas.reduce((a,p)=>a+p.qty,0),gasAmt=gas.reduce((a,p)=>a+p.amount,0);
   let mpg=null;if(gas.length>=2){const used=gas.slice(1).reduce((a,p)=>a+p.qty,0),mi=(gas[gas.length-1].mile||0)-(gas[0].mile||0);if(used>0&&mi>30){const v=mi/used;if(v>5&&v<40)mpg=v}}
   return{X,by,tot,gal,ppg:gal?gasAmt/gal:null,mpg,n:X.length}}
-function spendRows(){const s=spend(),left=total()-S.mile[S.route],est=s.ppg?left/(s.mpg||15)*s.ppg:null;
-  return`<div class="sec"><span>Spending</span><span>${s.n?money(s.tot):''}</span></div><div class="group">${XCAT.filter(c=>s.by[c[0]]).map(c=>row({icon:`<span class="emo" style="font-size:22px">${c[2]}</span>`,title:c[1],sub:c[0]==='gas'&&s.gal?`${s.gal.toFixed(1)} gal · ${money(s.ppg)}/gal${s.mpg?` · ${s.mpg.toFixed(1)} mpg`:''}`:'',val:money(s.by[c[0]]),act:'xlist',arg:c[0]})).join('')}
-  <button class="row" data-act="xadd"><span class="rt blue">Log an expense</span></button></div>${est&&left>50?`<p class="foot">Gas for the rest of the trip: about ${money(est)} at ${money(s.ppg)}/gal and ${s.mpg?s.mpg.toFixed(1)+' mpg':'an assumed 15 mpg'}.</p>`:''}`}
-function sheetXList(cat){const L=spend().X.filter(p=>!cat||p.cat===cat||(cat==='other'&&!XC[p.cat]));openSheet(cat?XC[cat][1]:'Expenses',`<div class="group">${L.map(p=>{const tz=townBefore(p.mile||0)[6];return row({title:money(p.amount)+(p.qty?` · ${p.qty} gal`:''),sub:`${fD(p.t,tz)}, ${fT(p.t,tz)}${p.mile!=null?` · near ${esc(townNear(p.mile)[0])}`:''}${p.text?` · ${esc(p.text)}`:''}`,act:'post',arg:p.id})}).join('')}</div><p class="foot">Tap an entry to delete it.</p>`)}
+// Journal › Spending: totals, gas stats, and every expense (tap to edit)
+function spendView(){const s=spend(),left=total()-S.mile[S.route],est=s.ppg&&left>50?left/(s.mpg||15)*s.ppg:null;let list='',day='';
+  for(const p of s.X.slice().sort((a,b)=>b.t-a.t)){const tz=townBefore(p.mile||S.mile[S.route])[6],d=fD(p.t,tz),c=XC[p.cat]||XC.other;if(d!==day){if(list)list+='</div>';day=d;list+=`<div class="sec">${d===fD(Date.now(),tz)?'Today':d}</div><div class="group">`}
+    list+=row({icon:`<span class="emo">${c[2]}</span>`,title:c[1]+(p.qty?` · ${p.qty} gal`:''),sub:`${fT(p.t,tz)}${p.mile!=null?` · near ${esc(townNear(p.mile)[0])}`:''}${p.text?` · ${esc(p.text)}`:''}${p.pending?' · sending…':''}`,val:money(p.amount),act:'xedit',arg:p.id})}
+  if(list)list+='</div>';
+  return`<div class="card"><div class="hero"><div class="lbl">Spent so far</div><h2>${money(s.tot)}</h2><p>${s.n?`${s.n} expense${s.n>1?'s':''}`:'Nothing logged yet'}${est?` · gas to finish about ${money(est)}`:''}</p></div>
+    ${s.n?`<div class="xsum">${XCAT.filter(c=>s.by[c[0]]).map(c=>`<div><span>${c[2]} ${c[1]}</span><b>${money(s.by[c[0]])}</b></div>`).join('')}</div>`:''}
+    ${s.gal?`<p class="xgas">${s.gal.toFixed(1)} gal · ${money(s.ppg)}/gal${s.mpg?` · ${s.mpg.toFixed(1)} mpg`:''}</p>`:''}
+    <button class="btn fill" data-act="xadd" style="width:100%;margin-top:14px">Add an expense</button></div>
+  ${list||''}<p class="foot">Tap an expense to change or delete it. Forgot one? Add it and set when it happened.${est?` Gas estimate uses ${s.mpg?s.mpg.toFixed(1)+' mpg':'an assumed 15 mpg'} and ${money(s.ppg)}/gal.`:''}</p>`}
 
 // ---------- how-to guide (one sheet, written for this phone's role) ----------
 const HELP={
@@ -560,9 +587,10 @@ const HELP={
   ['flag','var(--green)','Set your status','Gas / food and Done for the night also let you log what you spent.','home'],
   ['star','var(--purple)','Say how you feel','Pick a face and your energy. "Tired" lets your co-pilot know.','home'],
   ['bed','var(--orange)','Where to stop tonight','Plan › Today works out the hours you have left by itself. Tomorrow lets you try different hours for the next day.','plan'],
-  ['star','#ff2d55','Find coffee, books, gas…','On the Map, tap a category to see places along the route. Local spots first.','map'],
+  ['pin','#ff2d55','Find coffee, books, gas…','On the Map, tap a category to see places along the route. Local spots first.','map'],
   ['warn','var(--red)','Weather and hazards','The Weather badge counts alerts ahead. Next hazard is on your Drive screen.','wx'],
   ['day','#5ac8fa','Notes, photos, messages','Family sees notes and photos. Messages go only to your co-pilot.','jr'],
+  ['money','#34c759','Spending','Journal › Spending has every expense. Tap one to fix it. Forgot one? Add it and set when it happened.','jr'],
   ['road','#636366','Share with family','Drive › Share with family gives you one link to send. You choose how exact the location is.','home']],
  copilot:[
   ['pin','var(--blue)','Where she is','The dot on Overview: green is live or recent, grey older, orange stale.','home'],
@@ -570,6 +598,7 @@ const HELP={
   ['bed','var(--orange)','Plan her stops','Plan › Today (hours left work themselves out), Tomorrow to try different hours, Whole trip for arrival and alternates.','plan'],
   ['warn','var(--red)','Weather ahead','Alerts on the next 600 miles and forecasts where she\'ll stop.','wx'],
   ['day','var(--purple)','Messages and journal','Her statuses, mood, photos and spending. Message her from Overview.','jr'],
+  ['money','#34c759','Spending','Journal › Spending: totals, gas mileage and every expense. Tap one to fix it, or add one she missed.','jr'],
   ['road','#636366','Share with family','Overview › Share with family: one link for everyone, view-only.','home']]};
 function sheetHelp(){const L=HELP[ROLE==='driver'?'driver':'copilot'];
   openSheet(ROLE==='driver'?'What you can do':'How it works',`<div class="group">${L.map(([ic,c,t,d,go])=>row({icon:icn(ic,c),title:t,sub:d,go})).join('')}</div>
@@ -578,6 +607,8 @@ function sheetHelp(){const L=HELP[ROLE==='driver'?'driver':'copilot'];
 // ---------- share with family ----------
 let FAMKEY=null;
 async function famLink(){if(FAMKEY==null){try{FAMKEY=(await (await api('familykey')).json()).key||''}catch(e){return null}}return FAMKEY?`${location.origin}/family/${TRIP_ID!==IDX.default?`?trip=${TRIP_ID}`:''}#key=${encodeURIComponent(FAMKEY)}`:''}
+// the people side of the trip, same rows for both phones
+const logRows=other=>{const sp=spend();return row({icon:icn('chat','var(--purple)'),title:`Message ${esc(roleName(other))}`,act:'compose',arg:'msg'})+row({icon:icn('money','var(--green)'),title:'Spending',sub:sp.n?`${sp.n} expense${sp.n>1?'s':''}${sp.gal?` · ${money(sp.ppg)}/gal`:''}`:'Gas, food, lodging',val:sp.n?money(sp.tot):'',act:'xlist'})+row({icon:icn('share','var(--pink,#ff2d55)'),title:'Share with family',sub:`They see ${SHARE_TXT[S.share||'town']}`,act:'sharefam'})};
 const SHARE_TXT={town:'the nearest town, not the exact spot',exact:'the exact position and trail',delayed:'where the van was about 45 minutes ago',hidden:'no location (paused)'};
 async function sheetShare(){const draw=async()=>{const u=await famLink();$('shT').textContent='Share with family';
   $('shB').innerHTML=u==null?'<p>Couldn\'t reach the server. Try again with a connection.</p>':!u?'<p>The family page is off. In Cloudflare, add a Runtime secret named <b>FAMILY_KEY</b> (the family\'s passphrase), then come back here.</p>':

@@ -38,7 +38,8 @@ API stores the shared state in Cloudflare D1. Everything fits in Cloudflare's fr
   and *Done for the night*. *Journal → Spending* (also *Trip log → Spending* on Home) shows the total, each category,
   gallons, $/gal, mpg and an estimate of gas to finish, plus every expense. Tap one to change or delete it; a missed one
   can be added with the date and time it happened. Expenses are private to driver and co-pilot.
-- **Settings** (gear on Home): role, Live GPS, names, what family sees, route, speed, map layers, notes, sharing.
+- **Settings** (gear on Home): this phone (role, automatic check-ins, Home Screen, Live GPS), trip (route, speed,
+  van position for the co-pilot), names, family page, nearby places, van notes, about. Map layers are on the map.
 
 ## Automatic check-ins (iPhone Shortcuts)
 
